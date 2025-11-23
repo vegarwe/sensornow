@@ -277,9 +277,9 @@ void setup()
         goto_sleep("Failed to add peer");
     }
 
-    static char payload[255]; // Max payload for ESP NOW
+    static char payload[ESP_NOW_MAX_DATA_LEN]; // Max payload for ESP NOW
     int idx = 0;
-    idx += sprintf(&payload[idx], "{\"b\":%u,\"s\":%lu,\"d\":[", battery_value_sum / reading_count, SLEEP_TIME_S);
+    idx += sprintf(&payload[idx], "{\"batt\":%u,\"sleep_s\":%lu,\"temp_humidity\":[", battery_value_sum / reading_count, SLEEP_TIME_S);
     for (uint8_t i = 0; i < reading_count; i++)
     {
         idx += sprintf(&payload[idx], "[%.2f,%.2f],",
