@@ -28,7 +28,7 @@
 #if defined(SIMULATOR)
     #define SLEEP_TIME_S    (     20UL)
 #else
-    #define SLEEP_TIME_S    ( 5 * 60UL)
+    #define SLEEP_TIME_S    ( 1 * 60UL)
 #endif
 #define     SLEEP_TIME      ( SLEEP_TIME_S * 1000 * 1000UL)
 
@@ -66,6 +66,7 @@ void print_wakeup_reason()
     //RESET_REASON rtc_get_reset_reason(int cpu_no);
     //RTCWDT_BROWN_OUT_RESET = 15,    //!<15, Reset when the vdd voltage is not stable.
 
+    debugger->printf("%08x ", millis());
     switch(wakeup_reason)
     {
         case ESP_SLEEP_WAKEUP_EXT0:     debugger->println("Wakeup caused by external signal using RTC_IO"); break;
@@ -81,12 +82,12 @@ void print_wakeup_reason()
 void goto_sleep(const char* reason)
 {
     Serial.begin(115200); // TODO: Test power consumption with Serial on and off!
-    Serial.printf("goto_sleep millis:%5u reading_count%4u send_count%4u %s\n", millis(), reading_count, send_count, reason);
+    Serial.printf("%08x goto_sleep reading_count%4u send_count%4u %s\n", millis(), reading_count, send_count, reason);
     Serial.flush();
 
-    WiFi.disconnect(true);
-    WiFi.mode(WIFI_OFF);
-    btStop();
+    //WiFi.disconnect(true);
+    //WiFi.mode(WIFI_OFF);
+    //btStop();
 
     //adc_power_off();
     //esp_wifi_stop();
@@ -100,6 +101,7 @@ void goto_sleep(const char* reason)
 void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status)
 {
     send_count++;
+
     goto_sleep(status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail");
 }
 
@@ -138,16 +140,15 @@ double EzSBCReadVoltage(byte pin)
 
 void setup()
 {
-#if defined(SIMULATOR)
+//#if defined(SIMULATOR)
+//    debugger = &Serial;
+//#endif
     debugger = &Serial;
-#endif
-    //debugger = &Serial1;
 
     if (debugger)
     {
         debugger->begin(115200);
-        debugger->println();
-        debugger->println("esp_now sensor\n");
+        debugger->println("\nesp_now sensor\n");
     }
     else
     {
@@ -224,7 +225,6 @@ void setup()
 
     if (debugger) debugger->flush();
     rtc_gpio_hold_en(GNDPIN);
-    rtc_gpio_hold_en(DHTPIN);
     rtc_gpio_hold_en(POWPIN);
     esp_sleep_enable_timer_wakeup(2100 * 1000);
     esp_light_sleep_start();
