@@ -41,10 +41,12 @@ typedef struct {
 
 
 static HardwareSerial*          debugger            = NULL;
-static uint8_t                  broadcastAddress[]  = {0x24, 0x6F, 0x28, 0x60, 0x37, 0x29}; // AMS Display
-static uint8_t                  broadcastChannel    = 10; // Restart AMS display, look at the serial output!
+//atic uint8_t                  broadcastAddress[]  = {0x24, 0x6F, 0x28, 0x60, 0x37, 0x29}; // AMS Display
+//atic uint8_t                  broadcastChannel    = 10; // Restart AMS display, look at the serial output!
 //atic uint8_t                  broadcastAddress[]  = {0x30, 0xAE, 0xA4, 0x1A, 0x68, 0xC1}; // Feather ESP Now GW
 //atic uint8_t                  broadcastChannel    = 6;
+static uint8_t                  broadcastAddress[]  = {0x4A, 0x27, 0xE2, 0x8A, 0xBE, 0x8C}; // Walter Modem
+static uint8_t                  broadcastChannel    = 1;
 static RTC_DATA_ATTR bool       very_first_reading  = true;
 static RTC_DATA_ATTR uint8_t    reading_count       = 0;
 static RTC_DATA_ATTR reading    readings[10]        = {0};
@@ -62,7 +64,7 @@ void print_wakeup_reason()
 
     // ~/.platformio/packages/framework-arduinoespressif32@3.10004.201016/tools/sdk/include/esp32/rom/rtc.h
     //RESET_REASON rtc_get_reset_reason(int cpu_no);
-    //RTCWDT_BROWN_OUT_RESET = 15,    /**<15, Reset when the vdd voltage is not stable*/
+    //RTCWDT_BROWN_OUT_RESET = 15,    //!<15, Reset when the vdd voltage is not stable.
 
     switch(wakeup_reason)
     {
@@ -104,10 +106,10 @@ void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status)
 
 void vTaskFunction(void * pvParameters)
 {
-    TickType_t xLastWakeTime = xTaskGetTickCount();
-    TickType_t x20SecondsInTicks = (15000) / portTICK_RATE_MS;
+    TickType_t wakeTime = xTaskGetTickCount();
+    TickType_t giveUpSecondsInTickgs = (15000) / portTICK_RATE_MS;
 
-    vTaskDelayUntil(&xLastWakeTime, x20SecondsInTicks);
+    vTaskDelayUntil(&wakeTime, giveUpSecondsInTickgs);
 
     goto_sleep("giving up");
 
