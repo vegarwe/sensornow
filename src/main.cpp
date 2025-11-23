@@ -22,6 +22,9 @@
     #define GNDPIN GPIO_NUM_15      // what pin is providing 3.3V power
     #define DHTPIN GPIO_NUM_21      // what pin we're connected to
     static DHT dht(DHTPIN, DHT22);  // Initialize DHT sensor for normal 16mhz Arduino
+#elif defined(INTERNAL_SENSOR)
+    //#include "driver/temp_sensor.h"
+    #include "driver/temperature_sensor.h"
 #endif
 
 
@@ -242,6 +245,16 @@ void setup()
     digitalWrite(POWPIN, LOW);
     pinMode(DHTPIN, OUTPUT);
     digitalWrite(DHTPIN, LOW);
+#elif defined(INTERNAL_SENSOR)
+    //temp_sensor_config_t temp_sensor = TSENS_CONFIG_DEFAULT();
+    //temp_sensor.dac_offset = TSENS_DAC_L2;  // TSENS_DAC_L2 is default; L4(-40°C ~ 20°C), L2(-10°C ~ 80°C), L1(20°C ~ 100°C), L0(50°C ~ 125°C)
+    //temp_sensor_set_config(temp_sensor);
+    //temp_sensor_start();
+
+    //temp_sensor_read_celsius(&readings[reading_count].temperature);
+    readings[reading_count].humidity    = NAN;
+    readings[reading_count].pressure    = NAN;
+    reading_count++;
 #else
     readings[reading_count].temperature = millis();
     readings[reading_count].humidity    = NAN;
