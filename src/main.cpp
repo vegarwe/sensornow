@@ -22,9 +22,6 @@
     #define GNDPIN GPIO_NUM_15      // what pin is providing 3.3V power
     #define DHTPIN GPIO_NUM_21      // what pin we're connected to
     static DHT dht(DHTPIN, DHT22);  // Initialize DHT sensor for normal 16mhz Arduino
-#elif defined(INTERNAL_SENSOR)
-    //#include "driver/temp_sensor.h"
-    #include "driver/temperature_sensor.h"
 #endif
 
 
