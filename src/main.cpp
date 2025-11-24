@@ -220,15 +220,19 @@ void setup()
     digitalWrite(POWPIN, LOW);
 #elif defined(DHT22_SENSOR)
     pinMode(POWPIN, OUTPUT);
-    digitalWrite(POWPIN, HIGH);
     pinMode(GNDPIN, OUTPUT);
+
+    digitalWrite(POWPIN, HIGH);
     digitalWrite(GNDPIN, LOW);
+
+    rtc_gpio_hold_en(POWPIN);
+    rtc_gpio_hold_en(GNDPIN);
 
     dht.begin();
 
     if (debugger) debugger->flush();
-    rtc_gpio_hold_en(GNDPIN);
-    rtc_gpio_hold_en(POWPIN);
+
+    // Keep POWPIN at 3.3V during light sleep to allow the sensor to stabilize
     esp_sleep_enable_timer_wakeup(2100 * 1000);
     esp_light_sleep_start();
 
@@ -236,15 +240,24 @@ void setup()
     readings[reading_count].humidity    = dht.readHumidity();
     readings[reading_count].pressure    = NAN;
 
+    rtc_gpio_hold_dis(POWPIN);
+    rtc_gpio_hold_dis(GNDPIN);
+
+    pinMode(DHTPIN, OUTPUT);
+
+    digitalWrite(POWPIN, LOW);
+    digitalWrite(GNDPIN, LOW);
+    digitalWrite(DHTPIN, LOW);
+
+    rtc_gpio_hold_en(POWPIN);
+    rtc_gpio_hold_en(GNDPIN);
+    rtc_gpio_hold_en(DHTPIN);
+
     if (isnan(readings[reading_count].temperature) || isnan(readings[reading_count].humidity))
     {
         goto_sleep("Did not get a valid reading");
     }
     reading_count++;
-
-    digitalWrite(POWPIN, LOW);
-    pinMode(DHTPIN, OUTPUT);
-    digitalWrite(DHTPIN, LOW);
 #elif defined(INTERNAL_SENSOR)
     //temp_sensor_config_t temp_sensor = TSENS_CONFIG_DEFAULT();
     //temp_sensor.dac_offset = TSENS_DAC_L2;  // TSENS_DAC_L2 is default; L4(-40°C ~ 20°C), L2(-10°C ~ 80°C), L1(20°C ~ 100°C), L0(50°C ~ 125°C)
