@@ -100,11 +100,12 @@ Needs once, as root:
 ```sh
 apt install python3-paho-mqtt
 install -d -m 700 /etc/sensorlog
-openssl rand -base64 24 | tr -d '\n' > /etc/sensorlog/mqtt.passwd
+openssl rand -hex 24 > /etc/sensorlog/mqtt.passwd
 chmod 600 /etc/sensorlog/mqtt.passwd
 mosquitto_passwd -b /etc/mosquitto/passwd sensorlog "$(cat /etc/sensorlog/mqtt.passwd)"
 # plus 'user sensorlog / topic read now/#' in /etc/mosquitto/aclfile
-systemctl reload mosquitto
+systemctl reload mosquitto   # reload, not restart: SIGHUP rereads passwd and
+                             # aclfile without dropping the relay's connection
 ```
 
 The broker grant is **read-only on `now/#` and nothing else**, the same shape as

@@ -28,7 +28,7 @@ fi
 if [ ! -s "$SECRET" ]; then
     echo "MISSING $SECRET -- create it and add the matching broker user:"
     echo "  install -d -m 700 /etc/sensorlog"
-    echo "  openssl rand -base64 24 | tr -d '\\n' > $SECRET && chmod 600 $SECRET"
+    echo "  openssl rand -hex 24 > $SECRET && chmod 600 $SECRET"
     echo "  mosquitto_passwd -b /etc/mosquitto/passwd sensorlog \"\$(cat $SECRET)\""
     echo "  # then 'topic read now/#' for user sensorlog in /etc/mosquitto/aclfile"
     exit 1
