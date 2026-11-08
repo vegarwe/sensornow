@@ -22,6 +22,27 @@ from sensorlog_parse import CLASSIC_DIVIDER, read_files, to_volts
 
 DEFAULT_GLOBS = ["/var/lib/sensorlog/now.log"]
 
+# The ADC is 12-bit, so anything outside this is not a measurement.
+ADC_MAX = 4095
+
+
+def usable_battery(frame):
+    """The battery reading, or None if it is not one.
+
+    Two values get dropped, and both are reported rather than measured:
+
+    0      a board with no voltage divider (the feather_ezsbc env) always
+           sends 0. That means "not measured", not "flat", so letting it
+           through would draw a cliff to zero in a discharge curve.
+    >4095  above full scale for a 12-bit ADC. Old frames from
+           c4:dd:57:8c:ec:e0 carry b=115819724, which would flatten the
+           y-axis of any plot it appears in.
+    """
+    value = frame.battery_raw
+    if value is None or value <= 0 or value > ADC_MAX:
+        return None
+    return value
+
 
 def collect(paths, wanted_mac):
     frames = defaultdict(list)
@@ -37,7 +58,7 @@ def collect(paths, wanted_mac):
 def summary(frames):
     rows = []
     for mac, group in sorted(frames.items(), key=lambda kv: str(kv[0])):
-        batteries = [f.battery_raw for f in group if f.battery_raw]
+        batteries = [b for b in (usable_battery(f) for f in group) if b is not None]
         rows.append(
             {
                 "mac": mac or "(unknown)",
@@ -61,15 +82,12 @@ def emit_battery(frames, as_volts, adjustment):
     writer.writerow(["t", "mac", "battery_raw"] + (["volts"] if as_volts else []))
     for mac, group in sorted(frames.items(), key=lambda kv: str(kv[0])):
         for frame in group:
-            if frame.battery_raw is None:
+            value = usable_battery(frame)
+            if value is None:
                 continue
-            # A board without a voltage divider reports 0. That is "not
-            # measured", not "flat", so it must not land in a discharge curve.
-            if frame.battery_raw == 0:
-                continue
-            row = [frame.t.isoformat(timespec="seconds"), mac, frame.battery_raw]
+            row = [frame.t.isoformat(timespec="seconds"), mac, value]
             if as_volts:
-                row.append(round(to_volts(frame.battery_raw, adjustment), 4))
+                row.append(round(to_volts(value, adjustment), 4))
             writer.writerow(row)
 
 
@@ -114,7 +132,8 @@ def plot(frames, as_volts, adjustment, out=None, title=None):
     temp_axis.tick_params(axis="y", labelcolor="tab:red")
 
     for mac, group in sorted(frames.items(), key=lambda kv: str(kv[0])):
-        points = [(f.t, f.battery_raw) for f in group if f.battery_raw]
+        points = [(f.t, usable_battery(f)) for f in group]
+        points = [p for p in points if p[1] is not None]
         if not points:
             continue
         times = [p[0] for p in points]
@@ -153,10 +172,17 @@ def main():
     args = parser.parse_args()
 
     patterns = args.files or DEFAULT_GLOBS
-    paths = sorted({p for pattern in patterns for p in glob.glob(pattern)} or set(patterns))
-    missing = [p for p in paths if not glob.glob(p)]
-    if missing:
-        sys.exit(f"no such file: {', '.join(missing)}")
+    # Check every pattern individually and refuse to run if any matched nothing.
+    # Folding them into one set first means a moved or mistyped file contributes
+    # no paths, no error, and a quietly smaller dataset -- which in a discharge
+    # curve looks like a real gap rather than a mistake.
+    paths, unmatched = [], []
+    for pattern in patterns:
+        hits = sorted(glob.glob(pattern))
+        paths.extend(hits) if hits else unmatched.append(pattern)
+    if unmatched:
+        sys.exit(f"matched no files: {', '.join(unmatched)}")
+    paths = list(dict.fromkeys(paths))  # de-duplicate, keep order
 
     frames = collect(paths, args.mac.lower() if args.mac else None)
     if not frames:

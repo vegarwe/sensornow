@@ -76,9 +76,18 @@ reports `b` around 2735–2846, which the classic divider turns into 4.41–4.59
 or a different pack. Work out the ratio per device against a multimeter before
 trusting any voltage number; the raw counts are always comparable to themselves.
 
-A board with no divider at all (the `feather_ezsbc` env) reports `0`. That means
-"not measured", not "flat", so `battery.py` drops those rows rather than letting
-them fall into a discharge curve.
+Two kinds of reading are dropped, because both are *reported* rather than
+measured:
+
+- **`0`** — a board with no divider (the `feather_ezsbc` env) always sends 0.
+  That means "not measured", not "flat", so letting it through would draw a
+  cliff to zero in a discharge curve.
+- **`>4095`** — above full scale for a 12-bit ADC. Old `c4:dd:57:8c:ec:e0`
+  frames carry `b=115819724`, which flattens the y-axis of any plot it lands in.
+
+Every file argument must match something; `battery.py` exits rather than run on
+a subset. A moved or mistyped filename otherwise produces a quietly smaller
+dataset, which in a discharge curve is indistinguishable from a real gap.
 
 ## Install / deploy
 
