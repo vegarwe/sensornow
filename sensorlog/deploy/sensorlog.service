@@ -1,0 +1,47 @@
+[Unit]
+Description=sensorlog: append every ESP-NOW sensor frame (now/#) to /var/lib/sensorlog/now.log
+Documentation=file:/opt/sensor_now/sensorlog/README.md
+# The broker is on this same host, so order after it -- but After, not Requires:
+# a mosquitto restart must not tear the logger down. paho reconnects on its own,
+# and every minute this is not running is a reading that never gets archived.
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sensorlog
+Group=sensorlog
+WorkingDirectory=/opt/sensor_now/sensorlog
+
+# systemd creates /var/lib/sensorlog, owns it to sensorlog and keeps it
+# writable through ProtectSystem=strict. The data outlives the unit.
+StateDirectory=sensorlog
+Environment=SENSORLOG_FILE=/var/lib/sensorlog/now.log
+Environment=SENSORLOG_TOPICS=now/#
+
+# Read as root, handed to the service as a private copy in %d. The service user
+# never has access to the file itself.
+LoadCredential=mqtt.passwd:/etc/sensorlog/mqtt.passwd
+Environment=SENSORLOG_PASSWORD_FILE=%d/mqtt.passwd
+
+ExecStart=/usr/bin/python3 /opt/sensor_now/sensorlog/sensorlog.py
+
+Restart=always
+RestartSec=10
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target
