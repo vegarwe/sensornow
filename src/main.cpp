@@ -216,8 +216,13 @@ void setup()
 
     digitalWrite(POWPIN, LOW);
 #elif defined(DHT22_SENSOR)
+    rtc_gpio_hold_dis(POWPIN);
+    rtc_gpio_hold_dis(GNDPIN);
+    //rtc_gpio_hold_dis(DHTPIN);
+
     pinMode(POWPIN, OUTPUT);
     pinMode(GNDPIN, OUTPUT);
+    //pinMode(DHTPIN, INPUT);
 
     digitalWrite(POWPIN, HIGH);
     digitalWrite(GNDPIN, LOW);
@@ -240,15 +245,15 @@ void setup()
     rtc_gpio_hold_dis(POWPIN);
     rtc_gpio_hold_dis(GNDPIN);
 
-    pinMode(DHTPIN, OUTPUT);
+    //pinMode(DHTPIN, OUTPUT);
 
     digitalWrite(POWPIN, LOW);
     digitalWrite(GNDPIN, LOW);
-    digitalWrite(DHTPIN, LOW);
+    //digitalWrite(DHTPIN, LOW);
 
     rtc_gpio_hold_en(POWPIN);
     rtc_gpio_hold_en(GNDPIN);
-    rtc_gpio_hold_en(DHTPIN);
+    //rtc_gpio_hold_en(DHTPIN);
 
     if (isnan(readings[reading_count].temperature) || isnan(readings[reading_count].humidity))
     {
