@@ -20,9 +20,17 @@ Environment=SENSORLOG_FILE=/var/lib/sensorlog/now.log
 Environment=SENSORLOG_TOPICS=now/#
 
 # Read as root, handed to the service as a private copy in %d. The service user
-# never has access to the file itself.
+# never has access to the files themselves.
 LoadCredential=mqtt.passwd:/etc/sensorlog/mqtt.passwd
 Environment=SENSORLOG_PASSWORD_FILE=%d/mqtt.passwd
+
+# The CA comes the same way rather than straight from /etc/mosquitto/certs,
+# which is drwxr-x--- root:mosquitto -- the sensorlog user cannot traverse it
+# whatever ca.crt's own mode says. Putting sensorlog in the mosquitto group
+# would fix the traversal and also hand it murverket.key (0640 root:mosquitto),
+# i.e. the broker's private key, to read a public certificate. Not worth it.
+LoadCredential=ca.crt:/etc/sensorlog/ca.crt
+Environment=SENSORLOG_CAFILE=%d/ca.crt
 
 ExecStart=/usr/bin/python3 /opt/sensor_now/sensorlog/sensorlog.py
 

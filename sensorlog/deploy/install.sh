@@ -11,6 +11,8 @@ set -e
 
 REPO=/opt/sensor_now
 SECRET=/etc/sensorlog/mqtt.passwd
+CACERT=/etc/sensorlog/ca.crt
+BROKER_CA=/etc/mosquitto/certs/ca.crt
 
 cd "$REPO"
 
@@ -34,11 +36,21 @@ if [ ! -s "$SECRET" ]; then
     exit 1
 fi
 
+# The service reaches the CA through LoadCredential, so it only has to be
+# readable by root here -- see the comment in sensorlog.service for why we do
+# not just add sensorlog to the mosquitto group.
+if [ ! -s "$CACERT" ]; then
+    echo "copying $BROKER_CA -> $CACERT"
+    cp "$BROKER_CA" "$CACERT"
+fi
+
 # Code is root-owned: the service cannot rewrite the script it runs.
 chown -R root:root "$REPO"
 chmod -R go-w "$REPO"
 chmod 600 "$SECRET"
 chown root:root "$SECRET"
+chmod 644 "$CACERT"
+chown root:root "$CACERT"
 
 ln -sf "$REPO/sensorlog/deploy/sensorlog.service" /etc/systemd/system/sensorlog.service
 systemctl daemon-reload
