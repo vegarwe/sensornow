@@ -1,6 +1,7 @@
 #include <Arduino.h>
 //#include <adc.h>
 //#include <bt/esp_bt.h>
+#include <esp_idf_version.h>
 #include <esp_wifi.h>
 #include <esp_now.h>
 //#include "esp_sleep.h"
@@ -45,8 +46,10 @@ static HardwareSerial*          debugger            = NULL;
 //atic uint8_t                  broadcastChannel    = 10; // Restart AMS display, look at the serial output!
 //atic uint8_t                  broadcastAddress[]  = {0x30, 0xAE, 0xA4, 0x1A, 0x68, 0xC1}; // Feather ESP Now GW
 //atic uint8_t                  broadcastChannel    = 6;
-static uint8_t                  broadcastAddress[]  = {0x4A, 0x27, 0xE2, 0x8A, 0xBE, 0x8C}; // Walter Modem
-static uint8_t                  broadcastChannel    = 1;
+//atic uint8_t                  broadcastAddress[]  = {0x4A, 0x27, 0xE2, 0x8A, 0xBE, 0x8C}; // Walter Modem
+//atic uint8_t                  broadcastChannel    = 1;
+static uint8_t                  broadcastAddress[]  = {0x40, 0x4C, 0xCA, 0x49, 0x8D, 0x64}; // TempSensorGateway (nanoESP32-C6)
+static uint8_t                  broadcastChannel    = 11; // Gateway boot log prints the pair it expects
 static RTC_DATA_ATTR bool       very_first_reading  = true;
 static RTC_DATA_ATTR uint8_t    reading_count       = 0;
 static RTC_DATA_ATTR reading    readings[10]        = {0};
@@ -66,7 +69,7 @@ void print_wakeup_reason()
     //RESET_REASON rtc_get_reset_reason(int cpu_no);
     //RTCWDT_BROWN_OUT_RESET = 15,    //!<15, Reset when the vdd voltage is not stable.
 
-    debugger->printf("%08x ", millis());
+    debugger->printf("%08lx ", millis());
     switch(wakeup_reason)
     {
         case ESP_SLEEP_WAKEUP_EXT0:     debugger->println("Wakeup caused by external signal using RTC_IO"); break;
@@ -82,7 +85,7 @@ void print_wakeup_reason()
 void goto_sleep(const char* reason)
 {
     Serial.begin(115200); // TODO: Test power consumption with Serial on and off!
-    Serial.printf("%08x goto_sleep reading_count%4u send_count%4u %s\n", millis(), reading_count, send_count, reason);
+    Serial.printf("%08lx goto_sleep reading_count%4u send_count%4lu %s\n", millis(), reading_count, send_count, reason);
     Serial.flush();
 
     //WiFi.disconnect(true);
@@ -98,7 +101,16 @@ void goto_sleep(const char* reason)
 }
 
 
+// The first argument of esp_now_send_cb_t changed shape twice upstream:
+// const uint8_t* mac_addr (IDF <= 5.2), const esp_now_send_info_t* (5.3/5.4),
+// const wifi_tx_info_t* (5.5+). We never look at it, so just match the header.
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
+void OnDataSent(const wifi_tx_info_t *tx_info, esp_now_send_status_t status)
+#elif ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 3, 0)
+void OnDataSent(const esp_now_send_info_t *tx_info, esp_now_send_status_t status)
+#else
 void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status)
+#endif
 {
     send_count++;
 
@@ -109,7 +121,7 @@ void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status)
 void vTaskFunction(void * pvParameters)
 {
     TickType_t wakeTime = xTaskGetTickCount();
-    TickType_t giveUpSecondsInTickgs = (15000) / portTICK_RATE_MS;
+    TickType_t giveUpSecondsInTickgs = (15000) / portTICK_PERIOD_MS;
 
     vTaskDelayUntil(&wakeTime, giveUpSecondsInTickgs);
 
@@ -216,13 +228,17 @@ void setup()
 
     digitalWrite(POWPIN, LOW);
 #elif defined(DHT22_SENSOR)
+    // POWPIN/GNDPIN are RTC GPIOs, so they come out of deep sleep still held
+    // from the previous cycle. Release the hold before touching them.
+    // DHTPIN (GPIO21) is *not* an RTC GPIO on the ESP32, so it cannot be held
+    // and needs nothing here: deep sleep powers the digital IO domain down and
+    // the pin is high-Z regardless. Its pull-up goes to the sensor's own VCC
+    // (POWPIN), which is held low, so a floating data line leaks nothing.
     rtc_gpio_hold_dis(POWPIN);
     rtc_gpio_hold_dis(GNDPIN);
-    //rtc_gpio_hold_dis(DHTPIN);
 
     pinMode(POWPIN, OUTPUT);
     pinMode(GNDPIN, OUTPUT);
-    //pinMode(DHTPIN, INPUT);
 
     digitalWrite(POWPIN, HIGH);
     digitalWrite(GNDPIN, LOW);
@@ -242,18 +258,15 @@ void setup()
     readings[reading_count].humidity    = dht.readHumidity();
     readings[reading_count].pressure    = NAN;
 
+    // Cut the sensor's power and keep both rails pinned low through deep sleep.
     rtc_gpio_hold_dis(POWPIN);
     rtc_gpio_hold_dis(GNDPIN);
 
-    //pinMode(DHTPIN, OUTPUT);
-
     digitalWrite(POWPIN, LOW);
     digitalWrite(GNDPIN, LOW);
-    //digitalWrite(DHTPIN, LOW);
 
     rtc_gpio_hold_en(POWPIN);
     rtc_gpio_hold_en(GNDPIN);
-    //rtc_gpio_hold_en(DHTPIN);
 
     if (isnan(readings[reading_count].temperature) || isnan(readings[reading_count].humidity))
     {
@@ -307,7 +320,7 @@ void setup()
 
     static char payload[ESP_NOW_MAX_DATA_LEN]; // Max payload for ESP NOW
     int idx = 0;
-    idx += sprintf(&payload[idx], "{\"batt\":%u,\"sleep_s\":%lu,\"temp_humidity\":[", battery_value_sum / reading_count, SLEEP_TIME_S);
+    idx += sprintf(&payload[idx], "{\"batt\":%lu,\"sleep_s\":%lu,\"temp_humidity\":[", battery_value_sum / reading_count, SLEEP_TIME_S);
     for (uint8_t i = 0; i < reading_count; i++)
     {
         idx += sprintf(&payload[idx], "[%.2f,%.2f],",

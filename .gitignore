@@ -2,3 +2,6 @@
 
 ChirpAways/config.h
 *.sw[op]
+
+__pycache__/
+*.pyc
