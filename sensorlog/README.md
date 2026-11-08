@@ -108,6 +108,15 @@ Needs once, as root:
 
 ```sh
 apt install python3-paho-mqtt
+
+# The CA must live where Debian puts CA certs, not next to the server key:
+# /etc/mosquitto/certs is drwxr-x--- root:mosquitto (it holds murverket.key),
+# so ca.crt's own 644 is irrelevant from there. ca_certificates/ is drwxr-xr-x
+# for exactly this reason -- a CA cert is public material.
+cp -a /etc/mosquitto/certs/ca.crt /etc/mosquitto/ca_certificates/ca.crt
+chown root:root /etc/mosquitto/ca_certificates/ca.crt
+chmod 644 /etc/mosquitto/ca_certificates/ca.crt
+
 install -d -m 700 /etc/sensorlog
 openssl rand -hex 24 > /etc/sensorlog/mqtt.passwd
 chmod 600 /etc/sensorlog/mqtt.passwd

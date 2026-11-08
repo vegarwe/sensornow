@@ -20,17 +20,19 @@ Environment=SENSORLOG_FILE=/var/lib/sensorlog/now.log
 Environment=SENSORLOG_TOPICS=now/#
 
 # Read as root, handed to the service as a private copy in %d. The service user
-# never has access to the files themselves.
+# never has access to the file itself.
 LoadCredential=mqtt.passwd:/etc/sensorlog/mqtt.passwd
 Environment=SENSORLOG_PASSWORD_FILE=%d/mqtt.passwd
 
-# The CA comes the same way rather than straight from /etc/mosquitto/certs,
-# which is drwxr-x--- root:mosquitto -- the sensorlog user cannot traverse it
-# whatever ca.crt's own mode says. Putting sensorlog in the mosquitto group
-# would fix the traversal and also hand it murverket.key (0640 root:mosquitto),
-# i.e. the broker's private key, to read a public certificate. Not worth it.
-LoadCredential=ca.crt:/etc/sensorlog/ca.crt
-Environment=SENSORLOG_CAFILE=%d/ca.crt
+# The CA is read straight from disk -- it is public material (it is baked into
+# the gateway firmware and handed to every client), and ca_certificates/ is
+# drwxr-xr-x precisely because that is where Debian wants CA certs to live:
+# "Place your SSL/TLS Certificate Authority certificates in this directory."
+# NOT /etc/mosquitto/certs/ca.crt: that directory is drwxr-x--- root:mosquitto
+# and holds murverket.key, so reaching into it would mean either a credential
+# copy or putting sensorlog in the mosquitto group -- the latter granting read
+# of the broker's private key in order to read a public certificate.
+Environment=SENSORLOG_CAFILE=/etc/mosquitto/ca_certificates/ca.crt
 
 ExecStart=/usr/bin/python3 /opt/sensor_now/sensorlog/sensorlog.py
 

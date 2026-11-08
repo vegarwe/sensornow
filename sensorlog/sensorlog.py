@@ -29,7 +29,7 @@ from paho.mqtt.enums import CallbackAPIVersion
 
 HOST = os.environ.get("SENSORLOG_HOST", "mqtt.hfgt47")
 PORT = int(os.environ.get("SENSORLOG_PORT", "8883"))
-CAFILE = os.environ.get("SENSORLOG_CAFILE", "/etc/mosquitto/certs/ca.crt")
+CAFILE = os.environ.get("SENSORLOG_CAFILE", "/etc/mosquitto/ca_certificates/ca.crt")
 USERNAME = os.environ.get("SENSORLOG_USER", "sensorlog")
 OUTFILE = os.environ.get("SENSORLOG_FILE", "/var/lib/sensorlog/now.log")
 TOPICS = os.environ.get("SENSORLOG_TOPICS", "now/#").split()
