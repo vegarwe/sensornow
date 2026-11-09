@@ -18,30 +18,22 @@ import glob
 import sys
 from collections import defaultdict
 
-from sensorlog_parse import CLASSIC_DIVIDER, read_files, to_volts
+from sensorlog_parse import (
+    CLASSIC_DIVIDER,
+    battery_scale,
+    read_files,
+    to_volts,
+    usable_battery_raw,
+    usable_humidity,
+    usable_temperature,
+)
 
 DEFAULT_GLOBS = ["/var/lib/sensorlog/now.log"]
 
-# The ADC is 12-bit, so anything outside this is not a measurement.
-ADC_MAX = 4095
-
 
 def usable_battery(frame):
-    """The battery reading, or None if it is not one.
-
-    Two values get dropped, and both are reported rather than measured:
-
-    0      a board with no voltage divider (the feather_ezsbc env) always
-           sends 0. That means "not measured", not "flat", so letting it
-           through would draw a cliff to zero in a discharge curve.
-    >4095  above full scale for a 12-bit ADC. Old frames from
-           c4:dd:57:8c:ec:e0 carry b=115819724, which would flatten the
-           y-axis of any plot it appears in.
-    """
-    value = frame.battery_raw
-    if value is None or value <= 0 or value > ADC_MAX:
-        return None
-    return value
+    """The battery reading, or None if it is not one. See usable_battery_raw."""
+    return usable_battery_raw(frame.battery_raw)
 
 
 def collect(paths, wanted_mac):
@@ -87,22 +79,34 @@ def emit_battery(frames, as_volts, adjustment):
                 continue
             row = [frame.t.isoformat(timespec="seconds"), mac, value]
             if as_volts:
-                row.append(round(to_volts(value, adjustment), 4))
+                # Per-device scale, so this agrees with what sensorlog_ha
+                # publishes rather than quietly using a different one.
+                row.append(round(to_volts(value, adjustment, battery_scale(mac)), 4))
             writer.writerow(row)
 
 
 def emit_temps(frames):
+    """CSV of every sample. Readings that are not measurements come out empty.
+
+    Blank rather than dropped, and per column rather than per row: one dead
+    sensor on a board should not cost the reading next to it. c8:2b:96:b5:90:e0
+    sends a real temperature and a stuck humidity of 1.00 in the same sample.
+    """
     writer = csv.writer(sys.stdout)
     writer.writerow(["t", "mac", "temperature", "humidity"])
     for mac, group in sorted(frames.items(), key=lambda kv: str(kv[0])):
         for frame in group:
             for sample in frame.samples:
+                temperature = usable_temperature(sample.temperature)
+                humidity = usable_humidity(sample.humidity)
+                if temperature is None and humidity is None:
+                    continue
                 writer.writerow(
                     [
                         sample.t.isoformat(timespec="seconds"),
                         mac,
-                        sample.temperature,
-                        sample.humidity,
+                        "" if temperature is None else temperature,
+                        "" if humidity is None else humidity,
                     ]
                 )
 
@@ -121,10 +125,10 @@ def plot(frames, as_volts, adjustment, out=None, title=None):
     # Temperature first and underneath: it is context for the battery curve,
     # not the subject. Thin and pale so it cannot be mistaken for the battery.
     for mac, group in sorted(frames.items(), key=lambda kv: str(kv[0])):
-        points = [(s.t, s.temperature) for f in group for s in f.samples if s.temperature is not None]
-        # The DHT returns 1.00 for humidity and occasional wild temperatures on
-        # a failed read; keep the plot readable without editing the archive.
-        points = [(t, v) for t, v in points if -40 < v < 80]
+        # The DHT returns occasional wild temperatures on a failed read; keep
+        # the plot readable without editing the archive.
+        points = [(s.t, usable_temperature(s.temperature)) for f in group for s in f.samples]
+        points = [(t, v) for t, v in points if v is not None]
         if not points:
             continue
         temp_axis.plot([p[0] for p in points], [p[1] for p in points], "-", linewidth=0.5, alpha=0.35, color="tab:red")
@@ -137,7 +141,7 @@ def plot(frames, as_volts, adjustment, out=None, title=None):
         if not points:
             continue
         times = [p[0] for p in points]
-        values = [to_volts(p[1], adjustment) if as_volts else p[1] for p in points]
+        values = [to_volts(p[1], adjustment, battery_scale(mac)) if as_volts else p[1] for p in points]
         axis.plot(times, values, "-", label=mac, linewidth=1.2, zorder=3)
 
     axis.set_ylabel("battery " + ("(V)" if as_volts else "(ADC counts)"))
@@ -167,7 +171,11 @@ def main():
     parser.add_argument("--plot", action="store_true", help="plot instead of CSV")
     parser.add_argument("--out", help="save the plot here instead of opening a window")
     parser.add_argument("--title", help="plot title")
-    parser.add_argument("--volts", action="store_true", help=f"scale by {CLASSIC_DIVIDER:.6f} V/count")
+    parser.add_argument(
+        "--volts",
+        action="store_true",
+        help=f"scale to volts ({CLASSIC_DIVIDER:.6f} V/count unless the device is in DEVICE_BATTERY_SCALE)",
+    )
     parser.add_argument("--adjust", type=float, default=0.0, help="volt offset added after scaling")
     args = parser.parse_args()
 

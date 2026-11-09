@@ -15,6 +15,11 @@ lives in sensorlog_parse.py, which runs over this file after the fact.
 
 The line format deliberately matches the ad-hoc logs in sensor_data/ from 2022,
 so one reader covers every year on record.
+
+It also publishes each frame's newest sample to Home Assistant over MQTT
+discovery (sensorlog_ha.py). That happens strictly after the archive write, and
+a failure in it is logged rather than fatal: the archive is the thing worth
+dying over, surfacing a value in a dashboard is not.
 """
 
 import os
@@ -27,6 +32,8 @@ from datetime import datetime, timezone
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 
+from sensorlog_ha import HomeAssistant
+
 HOST = os.environ.get("SENSORLOG_HOST", "mqtt.hfgt47")
 PORT = int(os.environ.get("SENSORLOG_PORT", "8883"))
 CAFILE = os.environ.get("SENSORLOG_CAFILE", "/etc/mosquitto/ca_certificates/ca.crt")
@@ -34,6 +41,12 @@ USERNAME = os.environ.get("SENSORLOG_USER", "sensorlog")
 OUTFILE = os.environ.get("SENSORLOG_FILE", "/var/lib/sensorlog/now.log")
 TOPICS = os.environ.get("SENSORLOG_TOPICS", "now/#").split()
 CLIENT_ID = os.environ.get("SENSORLOG_CLIENT_ID", "sensorlog")
+
+# Home Assistant publishing. Set SENSORLOG_HA=0 to archive only -- which also
+# makes this credential need nothing but 'topic read now/#' again.
+HA_ENABLED = os.environ.get("SENSORLOG_HA", "1").lower() not in ("0", "no", "off", "")
+HA_PREFIX = os.environ.get("SENSORLOG_HA_PREFIX", "homeassistant")
+HA_STATE_PREFIX = os.environ.get("SENSORLOG_HA_STATE_PREFIX", "sensorlog")
 
 
 def log(msg):
@@ -49,9 +62,14 @@ def read_password():
         return handle.read().strip()
 
 
-def timestamp():
+def now():
+    """Receive time, as an aware datetime in the local zone."""
+    return datetime.now(timezone.utc).astimezone()
+
+
+def timestamp(t):
     """Local time with offset, microseconds: 2026-11-08T21:14:03.123456+01:00."""
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="microseconds")
+    return t.isoformat(timespec="microseconds")
 
 
 def encode_payload(payload):
@@ -81,8 +99,8 @@ class Logger:
         self.handle = open(path, "a", encoding="utf-8")
         self.count = 0
 
-    def write(self, topic, payload):
-        self.handle.write(f"{timestamp()} {topic} {encode_payload(payload)}\n")
+    def write(self, topic, text, t):
+        self.handle.write(f"{timestamp(t)} {topic} {text}\n")
         # flush + fsync on every frame. At a few hundred messages a day the cost
         # is irrelevant, and it means an unclean shutdown of the container cannot
         # lose readings that were already acknowledged to the broker.
@@ -106,6 +124,9 @@ def main():
             return
         for topic in TOPICS:
             client.subscribe(topic, qos=1)
+        if ha is not None:
+            # Re-announce discovery on this connection; see HomeAssistant.reset.
+            ha.reset()
         log(f"sensorlog: connected to {HOST}:{PORT}, subscribed {' '.join(TOPICS)}")
 
     def on_disconnect(client, userdata, flags, reason_code, properties=None):
@@ -114,14 +135,28 @@ def main():
         log(f"sensorlog: disconnected ({reason_code}), {logger.count} frames logged, retrying")
 
     def on_message(client, userdata, message):
+        received = now()
+        text = encode_payload(message.payload)
         try:
-            logger.write(message.topic, message.payload)
+            logger.write(message.topic, text, received)
         except OSError as exc:
             # Out of disk, or the data volume vanished. Exiting non-zero lets
             # systemd restart us, and losing the frame is better than looping
             # silently on a write that cannot succeed.
             log(f"sensorlog: write failed: {exc}")
             os._exit(1)
+
+        if ha is None:
+            return
+        try:
+            # Deliberately fed the same text that went into the file, so what
+            # Home Assistant shows and what the archive holds cannot diverge.
+            ha.handle(received, message.topic, text)
+        except Exception as exc:
+            # The frame is already on disk. Nothing about a dashboard value is
+            # worth dropping the next frame over, so a bug in here -- or a
+            # payload shape nobody has seen yet -- gets logged and skipped.
+            log(f"sensorlog: home assistant publish failed: {exc!r}")
 
     client = mqtt.Client(
         CallbackAPIVersion.VERSION2,
@@ -132,6 +167,15 @@ def main():
         clean_session=False,
         protocol=mqtt.MQTTv311,
     )
+    # Same connection as the subscription, so there is one credential, one TLS
+    # session and one thing to keep alive. Assigned before connect() so the
+    # callbacks above can never see it half-built.
+    ha = HomeAssistant(client, HA_PREFIX, HA_STATE_PREFIX, log) if HA_ENABLED else None
+    if ha is None:
+        log("sensorlog: SENSORLOG_HA is off, archiving only")
+    else:
+        log(f"sensorlog: home assistant discovery under {HA_PREFIX}/, state under {HA_STATE_PREFIX}/")
+
     client.username_pw_set(USERNAME, read_password())
     client.tls_set(ca_certs=CAFILE, tls_version=ssl.PROTOCOL_TLSv1_2)
     client.on_connect = on_connect

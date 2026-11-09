@@ -41,10 +41,52 @@ from datetime import datetime, timedelta
 # old numbers reproduce rather than silently shifting.
 DEFAULT_INTERVAL_S = 2 * 60
 
+# The sensor buffers at most this many samples before it has to transmit
+# (`readings[10]` in src/main.cpp), so the longest a healthy device can stay
+# quiet is MAX_BUFFERED * interval_s.
+MAX_BUFFERED = 10
+
 # ADC counts -> volts for the classic EZSBC divider: two equal resistors into a
 # 12-bit ADC at 3.3V full scale. Deliberately NOT applied by default -- see
 # README, at least one logged device does not match this scale.
 CLASSIC_DIVIDER = 2 * 3.3 / 4095
+
+# Per-device counts -> volts, for boards the classic divider gets wrong.
+#
+# c8:2b:96:b5:90:e0 reads ~2735 on a cell that was recently charged and is
+# sitting at about 4.2V. The classic divider turns that into 4.41V, some 5%
+# high, which is ordinary error for an uncalibrated ESP32 ADC. So: anchored on
+# 4.20V at 2735 counts (2026-11-09).
+#
+# Two years of archive agree. Over 38350 frames from 2024-05 to 2026-04 the
+# device ranges 1912..2737 counts, which this scale maps to 2.94..4.20V -- a
+# li-ion cell from full charge down to its protection cutoff, with both ends
+# landing where they should. The classic divider makes the same span 3.08..4.41V,
+# and nothing on a single cell reaches 4.41V off the charger.
+#
+# Note it is anchored on a *known* voltage, not on the highest count on record:
+# a reading taken while charging sits above any resting cell voltage, so using a
+# maximum as the full-charge point biases the whole scale low. That is also why
+# --summary's batt_max is the wrong number to calibrate from.
+DEVICE_BATTERY_SCALE = {
+    "c8:2b:96:b5:90:e0": 4.20 / 2735,
+}
+
+# The ADC is 12-bit, so a count outside this is not a measurement.
+ADC_MAX = 4095
+
+# Plausibility windows for a reading.
+#
+# A sensor that is wired up but dead reports something in range for the data
+# type and nonsense for the world: c8:2b:96:b5:90:e0 has sent humidity 1.00 in
+# every frame on record. These bounds are deliberately wide. The job is to
+# reject a sensor that is not measuring, not to second-guess one that is -- so
+# nothing here names a device, and the day that board gets a new sensor its
+# readings start passing on their own.
+TEMPERATURE_MIN_C = -40.0  # BME280 and DHT22 both spec'd from here
+TEMPERATURE_MAX_C = 85.0  # BME280 ceiling (DHT22 stops at 80)
+HUMIDITY_MIN_PCT = 2.0  # does not happen in a heated house
+HUMIDITY_MAX_PCT = 100.0
 
 _TOPIC_MAC = re.compile(r"([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})")
 
@@ -128,6 +170,16 @@ def parse_line(line):
     if t is None:
         return None
 
+    return parse_payload(t, topic, payload_text)
+
+
+def parse_payload(t, topic, payload_text):
+    """One payload received at `t` on `topic` -> Frame, or None if unparseable.
+
+    Split out of parse_line so the service can decode a message it just
+    received without first rendering it as a log line and parsing that back.
+    Live and archived frames therefore go through exactly the same code.
+    """
     payload_text = _clean_payload(payload_text)
     # Unrecoverable frames were stored as 0x<hex> by the service; decode back.
     if payload_text.startswith("0x"):
@@ -145,8 +197,11 @@ def parse_line(line):
 
     # The MAC is in the topic for every format except the very oldest, which
     # published everything to /sensor_now/data and carried "m" in the payload.
+    # Lowercased either way: it is a dict key here and a topic segment in
+    # sensorlog_ha, so one device must not be able to appear as two.
     match = _TOPIC_MAC.search(topic)
-    mac = match.group(1).lower() if match else data.get("m")
+    mac = match.group(1) if match else data.get("m")
+    mac = mac.lower() if isinstance(mac, str) else None
 
     battery = data.get("b", data.get("batt", data.get("battery_voltage")))
     battery_raw = int(battery) if battery is not None else None
@@ -197,3 +252,78 @@ def read_files(paths):
 def to_volts(battery_raw, adjustment=0.0, scale=CLASSIC_DIVIDER):
     """Opt-in ADC -> volts. Verify the scale per device before trusting it."""
     return adjustment + battery_raw * scale
+
+
+def _finite(value):
+    """-> float, or None for anything that is not a real number.
+
+    The firmware prints unread channels with %.2f of NAN, so a frame can carry
+    a literal nan. Python's json accepts NaN, which then poisons every
+    comparison it touches -- NaN passes no bounds check, but it also fails
+    every one, so it has to be caught before the windows below.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    if value != value or value in (float("inf"), float("-inf")):
+        return None
+    return value
+
+
+def usable_temperature(value):
+    """The temperature, or None if it is not a measurement."""
+    value = _finite(value)
+    if value is None or not TEMPERATURE_MIN_C <= value <= TEMPERATURE_MAX_C:
+        return None
+    return value
+
+
+def usable_humidity(value):
+    """The humidity, or None if it is not a measurement.
+
+    This is what rejects the flat 1.00 c8:2b:96:b5:90:e0 reports: a dead or
+    disconnected sensor pinned at its floor, not 1% air.
+    """
+    value = _finite(value)
+    if value is None or not HUMIDITY_MIN_PCT <= value <= HUMIDITY_MAX_PCT:
+        return None
+    return value
+
+
+def usable_battery_raw(value):
+    """The battery count, or None if it is not a measurement.
+
+    Two values get dropped, and both are reported rather than measured:
+
+    0      a board with no voltage divider (the feather_ezsbc env) always
+           sends 0. That means "not measured", not "flat", so letting it
+           through would draw a cliff to zero in a discharge curve.
+    >4095  above full scale for a 12-bit ADC. Old frames from
+           c4:dd:57:8c:ec:e0 carry b=115819724, which would flatten the
+           y-axis of any plot it appears in.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return None
+    if value <= 0 or value > ADC_MAX:
+        return None
+    return value
+
+
+def battery_scale(mac):
+    """Counts -> volts for one device. The classic divider unless corrected."""
+    return DEVICE_BATTERY_SCALE.get((mac or "").lower(), CLASSIC_DIVIDER)
+
+
+def battery_volts(mac, battery_raw):
+    """Battery volts for one device, or None if there is no measurement."""
+    raw = usable_battery_raw(battery_raw)
+    if raw is None:
+        return None
+    return round(raw * battery_scale(mac), 3)

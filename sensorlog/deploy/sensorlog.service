@@ -1,5 +1,5 @@
 [Unit]
-Description=sensorlog: append every ESP-NOW sensor frame (now/#) to /var/lib/sensorlog/now.log
+Description=sensorlog: archive every ESP-NOW sensor frame (now/#) and publish it to Home Assistant
 Documentation=file:/opt/sensor_now/sensorlog/README.md
 # The broker is on this same host, so order after it -- but After, not Requires:
 # a mosquitto restart must not tear the logger down. paho reconnects on its own,
@@ -18,6 +18,13 @@ WorkingDirectory=/opt/sensor_now/sensorlog
 StateDirectory=sensorlog
 Environment=SENSORLOG_FILE=/var/lib/sensorlog/now.log
 Environment=SENSORLOG_TOPICS=now/#
+
+# Home Assistant: retained discovery under homeassistant/sensor/, live values
+# under sensorlog/<mac>/<measurement>. Set SENSORLOG_HA=0 to archive only --
+# which also drops this credential's need for anything but 'topic read now/#'.
+Environment=SENSORLOG_HA=1
+Environment=SENSORLOG_HA_PREFIX=homeassistant
+Environment=SENSORLOG_HA_STATE_PREFIX=sensorlog
 
 # Read as root, handed to the service as a private copy in %d. The service user
 # never has access to the file itself.
