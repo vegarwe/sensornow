@@ -21,8 +21,14 @@
 
     #define POWPIN GPIO_NUM_14      // what pin is providing 3.3V power
     #define GNDPIN GPIO_NUM_15      // what pin is providing 3.3V power
+    #ifndef DHTPIN
     #define DHTPIN GPIO_NUM_21      // what pin we're connected to
+    #endif
     static DHT dht(DHTPIN, DHT22);  // Initialize DHT sensor for normal 16mhz Arduino
+#elif defined(ULP_DHT22)
+    // DHT22 on GPIO32 (data), GPIO14 (power), GPIO15 (ground), read by the ULP
+    #include "ulp_dht22.h"
+    static uint16_t ulp_errors = 0;
 #endif
 
 
@@ -55,6 +61,7 @@ static RTC_DATA_ATTR uint8_t    reading_count       = 0;
 static RTC_DATA_ATTR reading    readings[10]        = {0};
 static RTC_DATA_ATTR uint32_t   send_count          = 0;
 static RTC_DATA_ATTR uint32_t   battery_value_sum   = 0;
+static RTC_DATA_ATTR uint32_t   battery_samples     = 0;
 
 
 void print_wakeup_reason()
@@ -96,7 +103,24 @@ void goto_sleep(const char* reason)
     //esp_wifi_stop();
     //esp_bt_controller_disable();
 
+#if defined(ULP_DHT22)
+    if (ulp_dht22_start(very_first_reading, SLEEP_TIME))
+    {
+        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+        esp_sleep_enable_ulp_wakeup();
+        // Normally the ULP wakes us at least every ULP_BUF_LEN samples. This
+        // only fires if it hangs or every read fails, and restarts it.
+        esp_sleep_enable_timer_wakeup((ULP_BUF_LEN + 5) * SLEEP_TIME);
+    }
+    else
+    {
+        Serial.println("ERR: could not load the ULP program");
+        Serial.flush();
+        esp_sleep_enable_timer_wakeup(SLEEP_TIME);
+    }
+#else
     esp_sleep_enable_timer_wakeup(SLEEP_TIME);
+#endif
     esp_deep_sleep_start();
 }
 
@@ -186,12 +210,16 @@ void setup()
     {
         // No wake-up just shutdown and protect the battery
         if (debugger) debugger->printf("Battery too low(%d), going to sleep\n", battery_value);
+#if defined(ULP_DHT22)
+        ulp_dht22_stop();
+#endif
         esp_deep_sleep_start();
     }
 #endif
 #endif
 
     battery_value_sum += battery_value;
+    battery_samples++;
 
     if (debugger && battery_value != 0)
     {
@@ -273,6 +301,28 @@ void setup()
         goto_sleep("Did not get a valid reading");
     }
     reading_count++;
+#elif defined(ULP_DHT22)
+    // Cold boot: nothing buffered yet, let the ULP take (and send) the first
+    // sample. Any other wake (ULP, or the fallback timer) drains its buffer.
+    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED)
+    {
+        goto_sleep("starting ULP");
+    }
+
+    ulp_sample samples[ULP_BUF_LEN];
+    reading_count = ulp_dht22_drain(samples, ULP_BUF_LEN, &ulp_errors);
+    for (uint8_t i = 0; i < reading_count; i++)
+    {
+        readings[i].temperature = samples[i].temperature;
+        readings[i].humidity    = samples[i].humidity;
+        readings[i].pressure    = NAN;
+    }
+    if (debugger) debugger->printf("ULP: %u samples, %u failed reads\n", reading_count, ulp_errors);
+
+    if (reading_count == 0)
+    {
+        goto_sleep("ULP had nothing to send");
+    }
 #elif defined(INTERNAL_SENSOR)
     //temp_sensor_config_t temp_sensor = TSENS_CONFIG_DEFAULT();
     //temp_sensor.dac_offset = TSENS_DAC_L2;  // TSENS_DAC_L2 is default; L4(-40°C ~ 20°C), L2(-10°C ~ 80°C), L1(20°C ~ 100°C), L0(50°C ~ 125°C)
@@ -290,6 +340,7 @@ void setup()
     reading_count++;
 #endif
 
+#if !defined(ULP_DHT22) // the ULP has already decided this is worth sending
     auto temp_diff = abs(readings[0].temperature - readings[reading_count - 1].temperature);
     if ((! very_first_reading)
         &&
@@ -300,6 +351,7 @@ void setup()
     {
         goto_sleep("caching");
     }
+#endif
     very_first_reading = false;
 
     // Connect to gateway, send data
@@ -320,7 +372,11 @@ void setup()
 
     static char payload[ESP_NOW_MAX_DATA_LEN]; // Max payload for ESP NOW
     int idx = 0;
-    idx += sprintf(&payload[idx], "{\"batt\":%lu,\"sleep_s\":%lu,\"temp_humidity\":[", battery_value_sum / reading_count, SLEEP_TIME_S);
+    idx += sprintf(&payload[idx], "{\"batt\":%lu,\"sleep_s\":%lu,", battery_value_sum / battery_samples, SLEEP_TIME_S);
+#if defined(ULP_DHT22)
+    idx += sprintf(&payload[idx], "\"ulp_err\":%u,", ulp_errors);
+#endif
+    idx += sprintf(&payload[idx], "\"temp_humidity\":[");
     for (uint8_t i = 0; i < reading_count; i++)
     {
         idx += sprintf(&payload[idx], "[%.2f,%.2f],",
@@ -346,6 +402,7 @@ void setup()
 
     reading_count = 0;
     battery_value_sum = 0;
+    battery_samples = 0;
 }
 
 void loop()
