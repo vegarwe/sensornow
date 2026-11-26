@@ -36,10 +36,12 @@
 #endif
 
 
+#if !defined(SLEEP_TIME_S)  // seconds between samples; envs may override
 #if defined(SIMULATOR)
     #define SLEEP_TIME_S    (     20UL)
 #else
     #define SLEEP_TIME_S    ( 1 * 60UL)
+#endif
 #endif
 #define     SLEEP_TIME      ( SLEEP_TIME_S * 1000 * 1000UL)
 
