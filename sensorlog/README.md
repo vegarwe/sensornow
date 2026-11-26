@@ -219,7 +219,7 @@ The code is a checkout of this repo at `/opt/sensor_now`, pushed from the
 laptop, with the unit symlinked out of `deploy/`:
 
 ```sh
-git push murverket master                                    # from the laptop
+git push murverket main                                      # from the laptop
 ssh root@murverket.hfgt47 /opt/sensor_now/sensorlog/deploy/install.sh
 ```
 
@@ -234,9 +234,13 @@ working tree when pushed to:
 
 ```sh
 # one-time, on murverket
-cd /opt/sensor_now && git init -b master
+cd /opt/sensor_now && git init -b main
 git config receive.denyCurrentBranch updateInstead
 ```
+
+The pushed branch must be the one checked out there. The repo's branch was
+renamed `master` → `main` on 2026-11-26; a box still on `master` needs
+`git branch -m master main` in `/opt/sensor_now` once.
 
 ```sh
 # one-time, on the laptop

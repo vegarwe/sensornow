@@ -2,7 +2,7 @@
 # Deploy sensorlog on murverket: fix ownership, refresh the unit, restart.
 # Idempotent. Run as root, after pushing the code:
 #
-#   git push murverket master                                    # from the laptop
+#   git push murverket main                                      # from the laptop
 #   ssh root@murverket.hfgt47 /opt/sensor_now/sensorlog/deploy/install.sh
 #
 # It does NOT fetch anything. The push is what moves the code: /opt/sensor_now
