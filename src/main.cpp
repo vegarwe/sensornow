@@ -9,6 +9,10 @@
 #include <Wire.h>
 #include <WiFi.h>
 
+#ifndef GIT_REV
+    #define GIT_REV "unknown"   // set by git_rev.py
+#endif
+
 
 #if defined(BME280_SENSOR)
     #include <Adafruit_Sensor.h>
@@ -184,7 +188,7 @@ void setup()
     if (debugger)
     {
         debugger->begin(115200);
-        debugger->println("\nesp_now sensor\n");
+        debugger->println("\nesp_now sensor " GIT_REV "\n");
     }
     else
     {
