@@ -99,4 +99,10 @@ or light sleep, above that the CPU, > 100 mA the radio.
   Program space will need the DHT code gone or a bigger reservation.
 - **Placement** near the Denon remote: nothing there receives ESP-NOW, so
   confirm the TempSensorGateway is in range (a cold boot must reach
-  `now/<MAC>`). The bench board's MAC is not recorded here yet.
+  `now/<MAC>`). The first bench board's MAC is not recorded here yet.
+
+## Boards
+
+| MAC | Firmware | Notes |
+|---|---|---|
+| `c4:dd:57:8c:fd:a4` | `feather_ezsbc_ulp` @ `18abaff` (2026-11-26) | Second Feather + DHT22, data on GPIO32. Was the 2022 "window sill" sensor; its old image failed every read (it reads GPIO21) |
