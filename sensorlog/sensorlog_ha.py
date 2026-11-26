@@ -66,7 +66,8 @@ EXPIRE_FACTOR = 1.5
 # can also just be renamed in the Home Assistant UI -- unique_id is what ties
 # an entity to its history, and that never contains the name.
 DEVICE_NAMES = {
-    # "c4:dd:57:8c:e8:20": "Stue",
+    "c4:dd:57:8c:e8:20": "Ambulerende",  # the movable one; PPK2 bench board
+    "c4:dd:57:8c:fd:a4": "18650",        # runs off an 18650 cell
     # "c8:2b:96:b5:90:e0": "Loft",
 }
 
