@@ -27,7 +27,8 @@
 // Words shared with the ULP. The ULP only sees the low 16 bits of each word
 // (its stores put the PC in the upper half), so always mask on this side.
 enum {
-    U_STATE,        // 0: sensor off, power it up; 1: warmed up, read it
+    U_STATE,        // 0: sensor off, power it up; 1: warmed up, read it;
+                    // 2: just (re)started, sleep a full period first
     U_COUNT,        // samples in U_BUF
     U_FORCE,        // wake on the next good sample regardless
     U_ERRORS,       // failed reads since the last drain
@@ -48,7 +49,7 @@ static inline uint16_t mem(int i) { return ulp_mem[i] & 0xffff; }
 enum {
     L_READ, L_W1, L_W2, L_W3, L_BIT, L_LOW, L_HIGH, L_ONE, L_NEXT,
     L_ST_HUM, L_ST_TEMP, L_OFF, L_FAIL, L_GOOD, L_CHECK, L_POS, L_HAVE_T0,
-    L_ABS, L_WAKE,
+    L_ABS, L_WAKE, L_SKIP,
 };
 
 // Every wait loop counts in R1 and gives up when the 16-bit counter
@@ -78,6 +79,7 @@ static bool load_program()
     const ulp_insn_t program[] = {
         I_MOVI(R3, base),
         I_LD(R0, R3, U_STATE),
+        M_BGE(L_SKIP, 2),
         M_BGE(L_READ, 1),
 
         // ---- State 0: power the sensor, sleep through its warm-up ----------
@@ -214,6 +216,14 @@ static bool load_program()
         I_WAKE(),
         I_END(),
         I_HALT(),
+
+        // ulp_run() starts the program at once. After a send that would take
+        // a second sample ~2 s after the one just sent; wait a period instead.
+        M_LABEL(L_SKIP),
+        I_MOVI(R0, 0),
+        I_ST(R0, R3, U_STATE),
+        I_SLEEP_CYCLE_SEL(1),
+        I_HALT(),
     };
 
     size_t size = sizeof(program) / sizeof(ulp_insn_t);
@@ -260,7 +270,9 @@ bool ulp_dht22_start(bool force_wake, uint32_t sample_period_us)
 {
     ulp_dht22_stop();
 
-    ulp_mem[U_STATE] = 0;
+    // Cold boot: sample right away so the first frame goes out in ~2 s.
+    // Otherwise we were just woken by a sample; the next is a period away.
+    ulp_mem[U_STATE] = force_wake ? 0 : 2;
     if (force_wake) ulp_mem[U_FORCE] = 1;
 
     if (! load_program()) return false;
