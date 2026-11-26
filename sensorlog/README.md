@@ -134,6 +134,7 @@ All of these take file arguments, so the old archives mix straight in:
 | `{"b":…,"m":"c4:dd:…","d":[[t,h],…]}` | MAC in payload |
 | `{"b":…,"s":300,"d":[[t,h],…]}` | MAC in topic |
 | `{"batt":…,"sleep_s":60,"temp_humidity":[[t,h],…]}` | current `sensor_now` |
+| `{"batt":…,"sleep_s":120,"ulp_err":0,"temp_humidity":[[t,h],…]}` | `sensor_now` ULP build; `ulp_err` is ignored here |
 
 Also unwrapped automatically: the `b'…'` Python bytes-repr the 2022 logger
 wrote, and the `(0x7b22…)` hex prefix the gateway puts in its own log.
@@ -150,10 +151,13 @@ sample i  ->  t - s * (N - 1 - i)
 which puts sample `N-1` on `t` itself. The 2022 `data.py` had this off by one —
 it put the last sample at `t - s` and the first at `t - s*N`.
 
-Known limitation: the board is awake ~2.2 s per cycle, so true spacing is
-`s + 2.2 s` and the oldest sample in a 10-deep frame is really ~20 s further
-back than computed. That is under 4% of a 600 s window, and the firmware sends
-no per-sample clock, so it cannot be recovered. Noted, not corrected.
+Known limitation: the main-core builds are awake ~2.2 s per cycle, so true
+spacing is `s + 2.2 s` (61.9 s measured for `s=60`) and the oldest sample in a
+10-deep frame is really ~20 s further back than computed. The ULP build
+(`ulp_err` present) samples on the ULP timer instead and measured 59.7 s for
+`s=60`, so its error is smaller and the other way. Either is under 4% of a
+frame's window, and the firmware sends no per-sample clock, so it cannot be
+recovered. Noted, not corrected.
 
 ### Battery scaling — read this before trusting a voltage
 

@@ -28,8 +28,10 @@ the last sample at t - s and the first at t - s*N.)
 
 This ignores the ~2.2 s the board is awake per cycle, so the true spacing is
 s + 2.2 s and the oldest sample in a 10-deep frame is really ~20 s further back
-than computed. That is under 4% of a 600 s window and the firmware sends no
-per-sample clock, so it cannot be recovered -- it is noted, not corrected.
+than computed. (The ULP build, whose frames carry "ulp_err", samples on its own
+timer instead: 59.7 s measured for s=60.) That is under 4% of a frame's window
+and the firmware sends no per-sample clock, so it cannot be recovered -- it is
+noted, not corrected.
 """
 
 import json
