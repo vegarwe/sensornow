@@ -18,6 +18,12 @@
 
 #define WARMUP_US   (2100 * 1000UL)     // same settle time as the light-sleep path
 
+// Measured, not derived: capture 044 showed both ULP periods running 1.99x
+// what ulp_set_wakeup_period() was asked for (4.18 s warm-up for 2.1 s,
+// 115.1 s rest for 57.9 s), while the main cores' RTC timer wakeup on the same
+// board is on time. Cause not found yet; remove once it is.
+#define ULP_TIMER_SLOWDOWN  2
+
 // Words shared with the ULP. The ULP only sees the low 16 bits of each word
 // (its stores put the PC in the upper half), so always mask on this side.
 enum {
@@ -259,8 +265,8 @@ bool ulp_dht22_start(bool force_wake, uint32_t sample_period_us)
 
     if (! load_program()) return false;
 
-    ulp_set_wakeup_period(0, WARMUP_US);
-    ulp_set_wakeup_period(1, sample_period_us - WARMUP_US);
+    ulp_set_wakeup_period(0, WARMUP_US / ULP_TIMER_SLOWDOWN);
+    ulp_set_wakeup_period(1, (sample_period_us - WARMUP_US) / ULP_TIMER_SLOWDOWN);
 
     return ulp_run(0) == ESP_OK;
 }
