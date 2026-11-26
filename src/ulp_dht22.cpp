@@ -220,11 +220,18 @@ static void config_pins()
     rtc_gpio_hold_dis(POW_PIN);
     rtc_gpio_hold_dis(GND_PIN);
 
+    // rtc_gpio_init() leaves the pad's pulls alone, and GPIO14/15 come out of
+    // reset with their pull-ups on (both are JTAG/strapping pins). Driving them
+    // low against those costs ~73 uA each for the whole deep sleep.
     rtc_gpio_init(POW_PIN);
+    rtc_gpio_pullup_dis(POW_PIN);
+    rtc_gpio_pulldown_dis(POW_PIN);
     rtc_gpio_set_level(POW_PIN, 0);
     rtc_gpio_set_direction(POW_PIN, RTC_GPIO_MODE_OUTPUT_ONLY);
 
     rtc_gpio_init(GND_PIN);
+    rtc_gpio_pullup_dis(GND_PIN);
+    rtc_gpio_pulldown_dis(GND_PIN);
     rtc_gpio_set_level(GND_PIN, 0);
     rtc_gpio_set_direction(GND_PIN, RTC_GPIO_MODE_OUTPUT_ONLY);
 
