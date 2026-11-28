@@ -1,4 +1,5 @@
-#include "ulp_dht22.h"
+#include "ulp_sensor.h"
+#if defined(ULP_DHT22)
 
 #include <string.h>
 #include <esp_attr.h>
@@ -16,6 +17,7 @@
 #define POW_CH      RTCIO_GPIO14_CHANNEL
 #define DATA_CH     RTCIO_GPIO32_CHANNEL
 
+#define ULP_WAKE_DELTA  10      // 1.0 degC, in the sensor's tenths
 #define WARMUP_US   (2100 * 1000UL)     // same settle time as the light-sleep path
 
 // Measured, not derived: capture 044 showed both ULP periods running 1.99x
@@ -208,7 +210,7 @@ static bool load_program()
         I_HALT(),
 
         // Wake the SoC once it is actually asleep, then stop the timer: the
-        // main code restarts us with ulp_dht22_start() after draining.
+        // main code restarts us with ulp_sensor_start() after draining.
         M_LABEL(L_WAKE),
         I_RD_REG(RTC_CNTL_LOW_POWER_ST_REG, RTC_CNTL_RDY_FOR_WAKEUP_S,
                                             RTC_CNTL_RDY_FOR_WAKEUP_S),
@@ -260,15 +262,15 @@ static void config_pins()
     rtc_gpio_pulldown_dis(DATA_PIN);
 }
 
-void ulp_dht22_stop()
+void ulp_sensor_stop()
 {
     CLEAR_PERI_REG_MASK(RTC_CNTL_STATE0_REG, RTC_CNTL_ULP_CP_SLP_TIMER_EN);
     config_pins();
 }
 
-bool ulp_dht22_start(bool force_wake, uint32_t sample_period_us)
+bool ulp_sensor_start(bool force_wake, uint32_t sample_period_us)
 {
-    ulp_dht22_stop();
+    ulp_sensor_stop();
 
     // Cold boot: sample right away so the first frame goes out in ~2 s.
     // Otherwise we were just woken by a sample; the next is a period away.
@@ -283,7 +285,7 @@ bool ulp_dht22_start(bool force_wake, uint32_t sample_period_us)
     return ulp_run(0) == ESP_OK;
 }
 
-size_t ulp_dht22_drain(ulp_sample* out, size_t max, uint16_t* errors)
+size_t ulp_sensor_drain(ulp_sample* out, size_t max, uint16_t* errors)
 {
     size_t n = mem(U_COUNT);
     if (n > ULP_BUF_LEN) n = ULP_BUF_LEN;
@@ -304,3 +306,5 @@ size_t ulp_dht22_drain(ulp_sample* out, size_t max, uint16_t* errors)
     ulp_mem[U_FORCE]  = 0;
     return n;
 }
+
+#endif // ULP_DHT22

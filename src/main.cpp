@@ -38,9 +38,9 @@
     #define SDAPIN  GPIO_NUM_32
     #define SCLPIN  GPIO_NUM_33
     #define SHT_ADDR 0x44
-#elif defined(ULP_DHT22)
-    // DHT22 on GPIO32 (data), GPIO14 (power), GPIO15 (ground), read by the ULP
-    #include "ulp_dht22.h"
+#elif defined(ULP_DHT22) || defined(ULP_SHT41)
+    // Read by the ULP; see ulp_sensor.h for sensors and pins
+    #include "ulp_sensor.h"
     static uint16_t ulp_errors = 0;
 #endif
 
@@ -118,8 +118,8 @@ void goto_sleep(const char* reason)
     //esp_wifi_stop();
     //esp_bt_controller_disable();
 
-#if defined(ULP_DHT22)
-    if (ulp_dht22_start(very_first_reading, SLEEP_TIME))
+#if defined(ULP_SENSOR)
+    if (ulp_sensor_start(very_first_reading, SLEEP_TIME))
     {
         esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
         esp_sleep_enable_ulp_wakeup();
@@ -238,8 +238,8 @@ void setup()
     {
         // No wake-up just shutdown and protect the battery
         if (debugger) debugger->printf("Battery too low(%d), going to sleep\n", battery_value);
-#if defined(ULP_DHT22)
-        ulp_dht22_stop();
+#if defined(ULP_SENSOR)
+        ulp_sensor_stop();
 #endif
         esp_deep_sleep_start();
     }
@@ -394,7 +394,7 @@ void setup()
     if (debugger) debugger->printf("SHT: %.2f C, %.2f %%RH\n",
         readings[reading_count].temperature, readings[reading_count].humidity);
     reading_count++;
-#elif defined(ULP_DHT22)
+#elif defined(ULP_SENSOR)
     // Cold boot: nothing buffered yet, let the ULP take (and send) the first
     // sample. Any other wake (ULP, or the fallback timer) drains its buffer.
     if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED)
@@ -403,7 +403,7 @@ void setup()
     }
 
     ulp_sample samples[ULP_BUF_LEN];
-    reading_count = ulp_dht22_drain(samples, ULP_BUF_LEN, &ulp_errors);
+    reading_count = ulp_sensor_drain(samples, ULP_BUF_LEN, &ulp_errors);
     for (uint8_t i = 0; i < reading_count; i++)
     {
         readings[i].temperature = samples[i].temperature;
@@ -433,7 +433,7 @@ void setup()
     reading_count++;
 #endif
 
-#if !defined(ULP_DHT22) // the ULP has already decided this is worth sending
+#if !defined(ULP_SENSOR) // the ULP has already decided this is worth sending
     auto temp_diff = abs(readings[0].temperature - readings[reading_count - 1].temperature);
     if ((! very_first_reading)
         &&
@@ -466,7 +466,7 @@ void setup()
     static char payload[ESP_NOW_MAX_DATA_LEN]; // Max payload for ESP NOW
     int idx = 0;
     idx += sprintf(&payload[idx], "{\"batt\":%lu,\"sleep_s\":%lu,", battery_value_sum / battery_samples, SLEEP_TIME_S);
-#if defined(ULP_DHT22)
+#if defined(ULP_SENSOR)
     idx += sprintf(&payload[idx], "\"ulp_err\":%u,", ulp_errors);
 #endif
     idx += sprintf(&payload[idx], "\"temp_humidity\":[");
