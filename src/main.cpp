@@ -29,6 +29,15 @@
     #define DHTPIN GPIO_NUM_21      // what pin we're connected to
     #endif
     static DHT dht(DHTPIN, DHT22);  // Initialize DHT sensor for normal 16mhz Arduino
+#elif defined(SHT41_SENSOR)
+    // SHT4x breakout: VIN GPIO14, GND GPIO15, SDA GPIO32, SCL GPIO33 (all RTC
+    // GPIOs, so a later ULP build can use the same wiring). The breakout's LDO
+    // and 10k pull-ups hang off VIN, so it is only powered while measuring.
+    #define POWPIN  GPIO_NUM_14
+    #define GNDPIN  GPIO_NUM_15
+    #define SDAPIN  GPIO_NUM_32
+    #define SCLPIN  GPIO_NUM_33
+    #define SHT_ADDR 0x44
 #elif defined(ULP_DHT22)
     // DHT22 on GPIO32 (data), GPIO14 (power), GPIO15 (ground), read by the ULP
     #include "ulp_dht22.h"
@@ -159,6 +168,19 @@ void vTaskFunction(void * pvParameters)
 
     vTaskDelete(NULL);
 }
+
+#if defined(SHT41_SENSOR)
+static uint8_t sht_crc8(const uint8_t* d)    // Sensirion CRC-8, poly 0x31, init 0xFF
+{
+    uint8_t crc = 0xFF;
+    for (int i = 0; i < 2; i++)
+    {
+        crc ^= d[i];
+        for (int b = 0; b < 8; b++) crc = (crc & 0x80) ? (crc << 1) ^ 0x31 : crc << 1;
+    }
+    return crc;
+}
+#endif
 
 #if defined(FEATHER_EZSBC)
 double EzSBCReadVoltage(byte pin)
@@ -306,6 +328,71 @@ void setup()
     {
         goto_sleep("Did not get a valid reading");
     }
+    reading_count++;
+#elif defined(SHT41_SENSOR)
+    rtc_gpio_hold_dis(POWPIN);
+    rtc_gpio_hold_dis(GNDPIN);
+    pinMode(GNDPIN, OUTPUT);
+    digitalWrite(GNDPIN, LOW);
+    pinMode(POWPIN, OUTPUT);
+    digitalWrite(POWPIN, HIGH);
+    delay(5);                           // SHT4x: 1 ms power-up, plus the LDO
+
+    Wire.begin(SDAPIN, SCLPIN, 100000);
+
+    if (very_first_reading && debugger)
+    {
+        debugger->print("I2C scan:");
+        for (uint8_t a = 1; a < 0x7f; a++)
+        {
+            Wire.beginTransmission(a);
+            if (Wire.endTransmission() == 0) debugger->printf(" 0x%02x", a);
+        }
+        debugger->println();
+    }
+
+    bool sht_ok = false;
+    uint8_t buf[6];
+    for (uint8_t cmd : {(uint8_t)0x89, (uint8_t)0xFD})   // serial, then T/RH high precision
+    {
+        if (cmd == 0x89 && !(very_first_reading && debugger)) continue;
+        Wire.beginTransmission(SHT_ADDR);
+        Wire.write(cmd);
+        if (Wire.endTransmission() != 0) break;
+        delay(10);                      // 8.3 ms max for high precision
+        if (Wire.requestFrom(SHT_ADDR, 6) != 6) break;
+        for (int i = 0; i < 6; i++) buf[i] = Wire.read();
+        if (sht_crc8(&buf[0]) != buf[2] || sht_crc8(&buf[3]) != buf[5])
+        {
+            if (debugger) debugger->printf("SHT CRC error on 0x%02x\n", cmd);
+            break;
+        }
+        if (cmd == 0x89)
+        {
+            if (debugger) debugger->printf("SHT serial %02x%02x%02x%02x\n", buf[0], buf[1], buf[3], buf[4]);
+            continue;
+        }
+        float rh = -6.0f + 125.0f * ((buf[3] << 8) | buf[4]) / 65535.0f;
+        readings[reading_count].temperature = -45.0f + 175.0f * ((buf[0] << 8) | buf[1]) / 65535.0f;
+        readings[reading_count].humidity    = rh < 0 ? 0 : rh > 100 ? 100 : rh;
+        readings[reading_count].pressure    = NAN;
+        sht_ok = true;
+    }
+
+    // Power off, and leave the bus floating so nothing feeds the breakout.
+    Wire.end();
+    pinMode(SDAPIN, INPUT);
+    pinMode(SCLPIN, INPUT);
+    digitalWrite(POWPIN, LOW);
+    rtc_gpio_hold_en(POWPIN);
+    rtc_gpio_hold_en(GNDPIN);
+
+    if (!sht_ok)
+    {
+        goto_sleep("Did not get a valid SHT reading");
+    }
+    if (debugger) debugger->printf("SHT: %.2f C, %.2f %%RH\n",
+        readings[reading_count].temperature, readings[reading_count].humidity);
     reading_count++;
 #elif defined(ULP_DHT22)
     // Cold boot: nothing buffered yet, let the ULP take (and send) the first
