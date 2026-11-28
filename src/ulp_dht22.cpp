@@ -268,13 +268,13 @@ void ulp_sensor_stop()
     config_pins();
 }
 
-bool ulp_sensor_start(bool force_wake, uint32_t sample_period_us)
+bool ulp_sensor_start(bool force_wake, bool sample_now, uint32_t sample_period_us)
 {
     ulp_sensor_stop();
 
     // Cold boot: sample right away so the first frame goes out in ~2 s.
     // Otherwise we were just woken by a sample; the next is a period away.
-    ulp_mem[U_STATE] = force_wake ? 0 : 2;
+    ulp_mem[U_STATE] = sample_now ? 0 : 2;
     if (force_wake) ulp_mem[U_FORCE] = 1;
 
     if (! load_program()) return false;

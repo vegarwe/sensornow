@@ -28,9 +28,11 @@ typedef struct {
 
 // (Re)load the program, configure the pins and start the ULP timer. Call it
 // right before deep sleep. force_wake makes the next good sample wake the
-// main cores regardless of the buffer (used on cold boot).
+// main cores regardless of the buffer (until the first frame is sent).
+// sample_now takes that sample at once (cold boot) instead of a period from
+// now; after a failed read, waiting keeps a dead sensor from looping.
 // Returns false if the program could not be loaded.
-bool ulp_sensor_start(bool force_wake, uint32_t sample_period_us);
+bool ulp_sensor_start(bool force_wake, bool sample_now, uint32_t sample_period_us);
 
 // Stop the ULP timer and cut the sensor's power (e.g. battery protection).
 void ulp_sensor_stop();

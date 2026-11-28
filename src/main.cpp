@@ -119,7 +119,9 @@ void goto_sleep(const char* reason)
     //esp_bt_controller_disable();
 
 #if defined(ULP_SENSOR)
-    if (ulp_sensor_start(very_first_reading, SLEEP_TIME))
+    if (ulp_sensor_start(very_first_reading,
+                         esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED,
+                         SLEEP_TIME))
     {
         esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
         esp_sleep_enable_ulp_wakeup();

@@ -16,6 +16,7 @@
 // bytes and the main cores check them in ulp_sensor_drain().
 
 #include <initializer_list>
+#include <stdio.h>
 #include <string.h>
 #include <esp_attr.h>
 #include <esp32/ulp.h>
@@ -254,13 +255,13 @@ void ulp_sensor_stop()
     config_pins();
 }
 
-bool ulp_sensor_start(bool force_wake, uint32_t sample_period_us)
+bool ulp_sensor_start(bool force_wake, bool sample_now, uint32_t sample_period_us)
 {
     ulp_sensor_stop();
 
     // Cold boot: sample right away. Otherwise we were just woken by a sample;
     // the next is a period away.
-    ulp_mem[U_SKIP] = force_wake ? 0 : 1;
+    ulp_mem[U_SKIP] = sample_now ? 0 : 1;
     if (force_wake) ulp_mem[U_FORCE] = 1;
 
     if (! load_program()) return false;
@@ -294,6 +295,8 @@ size_t ulp_sensor_drain(ulp_sample* out, size_t max, uint16_t* errors)
         for (int j = 0; j < 6; j++) b[j] = mem(U_BUF + U_SLOT * i + j) & 0xff;
         if (crc8(b[0], b[1]) != b[2] || crc8(b[3], b[4]) != b[5])
         {
+            printf("ULP CRC error, raw %02x %02x %02x  %02x %02x %02x\n",
+                   b[0], b[1], b[2], b[3], b[4], b[5]);
             bad++;
             continue;
         }
