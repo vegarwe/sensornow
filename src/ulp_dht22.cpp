@@ -1,4 +1,5 @@
 #include "ulp_sensor.h"
+#include "board_config.h"
 #if defined(ULP_DHT22)
 
 #include <string.h>
@@ -11,10 +12,11 @@
 #include <soc/rtc_io_channel.h>
 #include <soc/sens_reg.h>
 
-#define POW_PIN     GPIO_NUM_14
-#define GND_PIN     GPIO_NUM_15
+#define POW_PIN     BC_GPIO(SENSOR_POW)
+#define GND_PIN     BC_GPIO(SENSOR_GND)
+// The data pin is fixed: the pull-up register used below (X32P) is GPIO32's.
 #define DATA_PIN    GPIO_NUM_32
-#define POW_CH      RTCIO_GPIO14_CHANNEL
+#define POW_CH      BC_RTCCH(SENSOR_POW)
 #define DATA_CH     RTCIO_GPIO32_CHANNEL
 
 #define ULP_WAKE_DELTA  10      // 1.0 degC, in the sensor's tenths

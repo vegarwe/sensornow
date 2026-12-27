@@ -199,7 +199,7 @@ the real ratio in the table.
 Two kinds of reading are dropped, because both are *reported* rather than
 measured:
 
-- **`0`** — a board with no divider (the `feather_ezsbc` env) always sends 0.
+- **`0`** — a board with no divider (the Feathers) always sends 0.
   That means "not measured", not "flat", so letting it through would draw a
   cliff to zero in a discharge curve.
 - **`>4095`** — above full scale for a 12-bit ADC. Old `c4:dd:57:8c:ec:e0`

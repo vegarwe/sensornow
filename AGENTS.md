@@ -12,7 +12,9 @@ those first; this file is how to work on it without tripping.
 | `src/main.cpp` | Firmware: wake, read/drain, send over ESP-NOW, deep sleep |
 | `src/ulp_dht22.{cpp,h}` | ULP program (macro assembler) that reads the DHT22 |
 | `git_rev.py` | PlatformIO pre-script, puts `git describe` in the boot banner |
-| `platformio.ini` | Envs; `feather_ezsbc_ulp` is the one on the bench |
+| `platformio.ini` | One env per board (see BOARDS.md), gateways, bench envs |
+| `src/board_config.h` | Per-board pin/gateway settings and their defaults |
+| `src/ulp_sht41.cpp` | ULP program that reads the SHT4x (bit-banged I²C) |
 | `sensorlog/` | Python service on murverket; has its own README |
 | `BOARDS.md` | Every board and gateway: MAC, name, wiring, firmware |
 | `power_analysis/` | PPK2 captures, **untracked** (hundreds of MB) |
@@ -95,7 +97,7 @@ or light sleep, above that the CPU, > 100 mA the radio.
   and the clock config look standard. Worth checking against the TRM or an
   IDF issue before relying on other periods.
 - **120 s not yet measured.** Expected ~31 µA; needs a ~21-minute capture of
-  `feather_ezsbc_ulp` at `45d7ff7` or later.
+  the `ambulerende` env.
 - **SHT41 sensors ordered** to replace the DHT22 (about half the remaining
   budget). Plan: bit-banged I²C on the ULP over RTC GPIOs, power the breakout
   from a GPIO (it may carry an LED and pull-ups), main cores check the CRC.

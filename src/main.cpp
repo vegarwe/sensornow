@@ -8,6 +8,8 @@
 #include "driver/rtc_io.h"
 #include <Wire.h>
 #include <WiFi.h>
+#include <esp_mac.h>
+#include "board_config.h"
 
 #ifndef GIT_REV
     #define GIT_REV "unknown"   // set by git_rev.py
@@ -18,29 +20,23 @@
     #include <Adafruit_Sensor.h>
     #include <Adafruit_BME280.h>
 
-    #define POWPIN GPIO_NUM_14      // what pin is providing 3.3V power
+    #define POWPIN BC_GPIO(SENSOR_POW)
     static Adafruit_BME280 bme;
 #elif defined(DHT22_SENSOR)
     #include <DHT.h>
 
-    #define POWPIN GPIO_NUM_14      // what pin is providing 3.3V power
-    #define GNDPIN GPIO_NUM_15      // what pin is providing 3.3V power
+    #define POWPIN BC_GPIO(SENSOR_POW)
+    #define GNDPIN BC_GPIO(SENSOR_GND)
     #ifndef DHTPIN
     #define DHTPIN GPIO_NUM_21      // what pin we're connected to
     #endif
     static DHT dht(DHTPIN, DHT22);  // Initialize DHT sensor for normal 16mhz Arduino
 #elif defined(SHT41_SENSOR)
-    // SHT4x breakout: VIN GPIO14, GND GPIO15, SDA GPIO32, SCL GPIO33 (all RTC
-    // GPIOs, so a later ULP build can use the same wiring). The breakout's LDO
-    // and 10k pull-ups hang off VIN, so it is only powered while measuring.
-    #define POWPIN  GPIO_NUM_14
-    #define GNDPIN  GPIO_NUM_15
-    #ifndef SHT_SDA
-    #define SHT_SDA 32
-    #endif
-    #ifndef SHT_SCL
-    #define SHT_SCL 33
-    #endif
+    // SHT4x breakout, read by the main cores; pins in board_config.h. The
+    // breakout's LDO and 10k pull-ups hang off VIN, so it is only powered
+    // while measuring.
+    #define POWPIN  BC_GPIO(SENSOR_POW)
+    #define GNDPIN  BC_GPIO(SENSOR_GND)
     #define SDAPIN  SHT_SDA
     #define SCLPIN  SHT_SCL
     #define SHT_ADDR 0x44
@@ -69,16 +65,8 @@ typedef struct {
 
 
 static HardwareSerial*          debugger            = NULL;
-//atic uint8_t                  broadcastAddress[]  = {0x24, 0x6F, 0x28, 0x60, 0x37, 0x29}; // AMS Display
-//atic uint8_t                  broadcastChannel    = 10; // Restart AMS display, look at the serial output!
-//atic uint8_t                  broadcastAddress[]  = {0x30, 0xAE, 0xA4, 0x1A, 0x68, 0xC1}; // Feather ESP Now GW
-//atic uint8_t                  broadcastChannel    = 6;
-//atic uint8_t                  broadcastAddress[]  = {0x4A, 0x27, 0xE2, 0x8A, 0xBE, 0x8C}; // Walter Modem
-//atic uint8_t                  broadcastChannel    = 1;
-//atic uint8_t                  broadcastAddress[]  = {0x40, 0x4C, 0xCA, 0x49, 0x8D, 0x64}; // TempSensorGateway (nanoESP32-C6)
-//atic uint8_t                  broadcastChannel    = 1;
-static uint8_t                  broadcastAddress[]  = {0x30, 0xAE, 0xA4, 0x1A, 0x68, 0xC0}; // garage bridge
-static uint8_t                  broadcastChannel    = 1;  // Gateway boot log prints the pair it expects
+static uint8_t                  broadcastAddress[]  = {GATEWAY_MAC};      // see [gateways] in platformio.ini
+static uint8_t                  broadcastChannel    = GATEWAY_CHANNEL;  // gateway's boot log prints the pair it expects
 static RTC_DATA_ATTR bool       very_first_reading  = true;
 static RTC_DATA_ATTR uint8_t    reading_count       = 0;
 static RTC_DATA_ATTR reading    readings[10]        = {0};
@@ -212,6 +200,24 @@ double EzSBCReadVoltage(byte pin)
 #endif
 
 
+// Warn loudly if this image was built for another board (BOARD_MAC set).
+static void check_board_mac()
+{
+#if defined(BOARD_MAC)
+    const uint8_t want[6] = {BOARD_MAC};
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    if (memcmp(mac, want, sizeof(mac)) != 0)
+    {
+        debugger->printf("WARNING: built for " BC_STR(BOARD_NAME)
+                         " (%02x:%02x:%02x:%02x:%02x:%02x), running on %02x:%02x:%02x:%02x:%02x:%02x\n",
+                         want[0], want[1], want[2], want[3], want[4], want[5],
+                         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    }
+#endif
+}
+
+
 void setup()
 {
 //#if defined(SIMULATOR)
@@ -222,7 +228,8 @@ void setup()
     if (debugger)
     {
         debugger->begin(115200);
-        debugger->println("\nesp_now sensor " GIT_REV "\n");
+        debugger->println("\nesp_now sensor " GIT_REV " for " BC_STR(BOARD_NAME) "\n");
+        check_board_mac();
     }
     else
     {
@@ -242,7 +249,7 @@ void setup()
     delay(10);                          // Allow voltage to settle
     //battery_value = EzSBCReadVoltage(35);
 #endif
-    battery_value = analogRead(35);
+    battery_value = analogRead(BATT_PIN);
 #if defined(BATT_PROTECTION)
     if (battery_value < BATT_PROTECTION)
     {

@@ -7,41 +7,52 @@ to MQTT as `now/<sensor MAC>`. The archive and Home Assistant side live in
 
 ## Where it sends
 
-`src/main.cpp` hard-codes the receiver and its WiFi channel:
-
-| Receiver | MAC | Channel |
-|---|---|---|
-| **Garage bridge** — current | `30:AE:A4:1A:68:C0` | **1** |
-| TempSensorGateway (nanoESP32-C6) | `40:4C:CA:49:8D:64` | 1 |
-| AmsDisplay, Feather gateway, Walter modem | commented out | — |
+Each board sends to one gateway, picked in its env in `platformio.ini`
+(`${gateways.…}`; `default` unless the board overrides it). All receivers,
+with MACs and channels, are listed once in the `[gateways]` section and in
+[BOARDS.md](BOARDS.md). The current default is **AMS garage**
+(`30:AE:A4:1A:68:C0`, channel 1), the AmsToMqtt reader on the garage power
+meter.
 
 The channel must match the gateway's; its boot log prints the pair it expects.
-A wrong channel shows as `Delivery Fail` on serial. Nothing else (the Denon
-remote, for one) receives ESP-NOW, so placement only has to be within reach of
-the gateway. Undelivered frames are dropped, not retried.
-
-`tempgw/40:4C:CA:49:8D:64/...` on MQTT is the gateway's *own* status (RSSI,
-die temperature). Sensor frames are on `now/#`.
+A wrong channel shows as `Delivery Fail` on serial. Undelivered frames are
+dropped, not retried. Sensor frames are republished on MQTT as `now/<MAC>`;
+`tempgw/…` topics are the TempSensorGateway's *own* status.
 
 ## Builds
 
-| Env | Board | Sensor read by | Data pin | Sample period |
-|---|---|---|---|---|
-| `feather_ezsbc` | ezSBC ESP32 Feather | main cores (DHT library) | GPIO32 | 60 s |
-| `feather_ezsbc_ulp` | ezSBC ESP32 Feather | **ULP coprocessor** | GPIO32 | 120 s |
-| `dht22` | ezSBC ESP32-01 | main cores | GPIO21 | 60 s |
-| `feather_simulator` | Feather, no sensor | — (sends `millis()`) | — | 20 s |
+There is one env per physical board, named after it; [BOARDS.md](BOARDS.md)
+says which is which:
 
 ```sh
-pio run -e feather_ezsbc_ulp -t upload --upload-port /dev/ttyUSB1
+pio run                                              # build every board
+pio run -e kjeller -t upload --upload-port /dev/ttyUSB0
 ```
 
-The DHT22 is powered from GPIO14 (VCC) and GPIO15 (GND) so it can be switched
-off between samples. `SLEEP_TIME_S` can be overridden per env with
-`-DSLEEP_TIME_S=…UL`.
+An env combines a hardware type (`[hw_feather]`, `[hw_breakout]`), a sensor
+(`[sensor_sht41_ulp]`, `[sensor_dht22_ulp]`, `[sensor_sht41]`,
+`[sensor_dht22]`), and the board's own settings:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `SENSOR_POW`, `SENSOR_GND` | 14, 15 | GPIOs that power and ground the sensor between samples |
+| `SHT_SDA`, `SHT_SCL` | 32, 33 | SHT4x I²C pins (RTC GPIOs for the ULP; not 12) |
+| `BATT_VOLT_DIV`, `BATT_PIN` | off, 35 | Battery divider tap (an ADC1 pin) |
+| `BATT_PROTECTION` | off | Raw count below which the board sleeps for good |
+| `SLEEP_TIME_S` | 60 | Seconds between samples |
+| `BOARD_NAME`, `BOARD_MAC` | — | Shown in the boot banner; a MAC mismatch prints `WARNING: built for …` |
+| `GATEWAY_MAC`, `GATEWAY_CHANNEL` | from `[gateways]` | Where frames go |
+
+Defaults live in `src/board_config.h`. The DHT22's ULP build needs its data on
+GPIO32. Adding a board: copy a board env, then add it to BOARDS.md and
+`DEVICE_NAMES` in `sensorlog/sensorlog_ha.py`.
+
+Generic bench builds, not tied to a MAC: `feather_sht41` (SHT4x on the main
+cores, prints an I²C scan), `feather_sht41_ulp_20s` (fast cycle for power
+captures), `feather_dht22` (the pre-ULP firmware), `feather_simulator`.
 
 Every build prints its revision in the boot banner, e.g.
-`esp_now sensor 45d7ff7f69-dirty` (`git_rev.py` bakes in `git describe
+`esp_now sensor 3a380f363c for Kjeller` (`git_rev.py` bakes in `git describe
 --always --dirty`). `-dirty` means the checkout had uncommitted changes to
 tracked files, not necessarily to the firmware.
 
@@ -64,7 +75,7 @@ A frame goes out when the buffer holds 10 samples, when the temperature has
 moved ≥ 1.0 °C from the first buffered sample, or on the first sample after a
 cold boot. Blowing on the sensor is a quick way to force a send.
 
-## ULP build (`feather_ezsbc_ulp`)
+## ULP builds
 
 The main cores only wake to send. Everything else runs on the ESP32's ULP FSM
 coprocessor (`src/ulp_dht22.cpp`):

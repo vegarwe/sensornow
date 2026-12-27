@@ -1,4 +1,5 @@
 #include "ulp_sensor.h"
+#include "board_config.h"
 #if defined(ULP_SHT41)
 
 // SHT4x on the ULP: one wake per sample, ~15 ms of ULP time.
@@ -27,24 +28,13 @@
 #include <soc/rtc_io_channel.h>
 #include <soc/sens_reg.h>
 
-#define POW_PIN     GPIO_NUM_14
-#define GND_PIN     GPIO_NUM_15
-// I2C pins: any RTC GPIOs, set per env with -DSHT_SDA=n -DSHT_SCL=n.
-#ifndef SHT_SDA
-#define SHT_SDA     32
-#endif
-#ifndef SHT_SCL
-#define SHT_SCL     33
-#endif
-#define GPIO_(n)    GPIO_NUM_ ## n
-#define RTCCH_(n)   RTCIO_GPIO ## n ## _CHANNEL
-#define GPIO(n)     GPIO_(n)
-#define RTCCH(n)    RTCCH_(n)
-#define SDA_PIN     GPIO(SHT_SDA)
-#define SCL_PIN     GPIO(SHT_SCL)
-#define POW_CH      RTCIO_GPIO14_CHANNEL
-#define SDA_CH      RTCCH(SHT_SDA)
-#define SCL_CH      RTCCH(SHT_SCL)
+#define POW_PIN     BC_GPIO(SENSOR_POW)
+#define GND_PIN     BC_GPIO(SENSOR_GND)
+#define SDA_PIN     BC_GPIO(SHT_SDA)
+#define SCL_PIN     BC_GPIO(SHT_SCL)
+#define POW_CH      BC_RTCCH(SENSOR_POW)
+#define SDA_CH      BC_RTCCH(SHT_SDA)
+#define SCL_CH      BC_RTCCH(SHT_SCL)
 
 #define SHT_ADDR    0x44
 #define SHT_MEASURE 0xFD    // T + RH, high repeatability, 8.3 ms max
