@@ -1,0 +1,4 @@
+# Captures are hundreds of MB; only the index is tracked.
+*
+!.gitignore
+!README.md

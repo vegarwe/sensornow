@@ -244,12 +244,19 @@ void setup()
     uint16_t battery_value = 0;
 #if defined(BATT_VOLT_DIV)
 #if defined(FEATHER_EZSBC)
-    pinMode(GPIO_NUM_2, OUTPUT);        // Turn on voltage divider curcuit
+    // The Feather's 100k/100k divider sits behind a load switch (U8) whose
+    // enable is GPIO2. Switch it on for the reading only, then hold GPIO2 low
+    // through deep sleep: left on, the divider draws ~20 uA from the cell.
+    rtc_gpio_hold_dis(GPIO_NUM_2);
+    pinMode(GPIO_NUM_2, OUTPUT);
     digitalWrite(GPIO_NUM_2, HIGH);
     delay(10);                          // Allow voltage to settle
-    //battery_value = EzSBCReadVoltage(35);
 #endif
     battery_value = analogRead(BATT_PIN);
+#if defined(FEATHER_EZSBC)
+    digitalWrite(GPIO_NUM_2, LOW);
+    rtc_gpio_hold_en(GPIO_NUM_2);
+#endif
 #if defined(BATT_PROTECTION)
     if (battery_value < BATT_PROTECTION)
     {

@@ -12,8 +12,8 @@ on murverket, `/var/lib/sensorlog/now.log`.
 
 | Name | MAC | Hardware | Sensor wiring | Env (running build) | Where | Last seen |
 |---|---|---|---|---|---|---|
-| **Ambulerende** ("movable") | `c4:dd:57:8c:e8:20` | ezSBC ESP32 Feather; its on-board divider (switched by GPIO2, tap on GPIO35) is not read, so `batt:0`. Reported a battery in 2022 (`b`≈2270). Called "tiny battery" in 2025 notes | DHT22: VCC 14, GND 15, data 32 | `ambulerende` (runs `feather_ezsbc_ulp` @ `45d7ff7`, sends to TempSensorGateway) | PPK2 bench board; captures 041–046 | 2026-12-27 |
-| **18650** | `c4:dd:57:8c:fd:a4` | ezSBC ESP32 Feather, 18650 cell; on-board divider not read (`batt:0`) | SHT4x: VIN 14, GND 15, SDA 32, SCL 33 | `18650` (runs `feather_ezsbc_sht41_ulp` @ `d1fb74c`) | Outdoors (2026-12-27). "Window sill" in 2022; capture 050 | 2026-12-27 |
+| **Ambulerende** ("movable") | `c4:dd:57:8c:e8:20` | ezSBC ESP32 Feather; on-board divider (switched by GPIO2, tap on GPIO35); the `ambulerende` env reads it, the firmware running now does not (`batt:0`). Reported a battery in 2022 (`b`≈2270). Called "tiny battery" in 2025 notes | DHT22: VCC 14, GND 15, data 32 | `ambulerende` (runs `feather_ezsbc_ulp` @ `45d7ff7`, sends to TempSensorGateway) | PPK2 bench board; captures 041–046 | 2026-12-27 |
+| **18650** | `c4:dd:57:8c:fd:a4` | ezSBC ESP32 Feather, 18650 cell; on-board divider; the `18650` env reads it, the firmware running now does not (`batt:0`) | SHT4x: VIN 14, GND 15, SDA 32, SCL 33 | `18650` (runs `feather_ezsbc_sht41_ulp` @ `d1fb74c`) | Outdoors (2026-12-27). "Window sill" in 2022; capture 050 | 2026-12-27 |
 | **Kjeller** ("basement") | `c8:2b:96:b5:90:e0` | ezSBC ESP32 Breakout (ESP32_Dev, a.k.a. ESP32-01, USB name `EzSBC_ESP32_2`), 40 MHz crystal, 18650 cell on VIN, hand-added divider on GPIO35 (4.20 V ≈ 2735 counts) | SHT4x: VIN 14, GND 15, **SDA 4, SCL 13** | `kjeller` @ `f1bcac8`+ (sends to AMS basement) | Basement | 2026-12-27 |
 | *solar* | `c4:dd:57:8c:ec:e0` | ezSBC board with a solar supply (2025 notes); sent a nonsense `b` in 2022 | DHT22? | unknown, old | unknown | not since the archive began (2026-11-08) |
 
