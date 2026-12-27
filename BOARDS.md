@@ -14,7 +14,7 @@ on murverket, `/var/lib/sensorlog/now.log`.
 |---|---|---|---|---|---|---|
 | **Ambulerende** ("movable") | `c4:dd:57:8c:e8:20` | ezSBC ESP32 Feather, no divider (`batt:0`). Called "tiny battery" in 2025 notes | DHT22: VCC 14, GND 15, data 32 | `ambulerende` (runs `feather_ezsbc_ulp` @ `45d7ff7`, sends to TempSensorGateway) | PPK2 bench board; captures 041–046 | 2026-12-27 |
 | **18650** | `c4:dd:57:8c:fd:a4` | ezSBC ESP32 Feather, no divider, 18650 cell | SHT4x: VIN 14, GND 15, SDA 32, SCL 33 | `18650` (runs `feather_ezsbc_sht41_ulp` @ `d1fb74c`) | Outdoors (2026-12-27). "Window sill" in 2022; capture 050 | 2026-12-27 |
-| **Kjeller** ("basement") | `c8:2b:96:b5:90:e0` | ezSBC ESP32 Breakout (ESP32_Dev, a.k.a. ESP32-01, USB name `EzSBC_ESP32_2`), 40 MHz crystal, 18650 cell on VIN, hand-added divider on GPIO35 (4.20 V ≈ 2735 counts) | SHT4x: VIN 14, GND 15, **SDA 4, SCL 13** | `kjeller` @ `3a380f3`+ | Basement | 2026-12-27 |
+| **Kjeller** ("basement") | `c8:2b:96:b5:90:e0` | ezSBC ESP32 Breakout (ESP32_Dev, a.k.a. ESP32-01, USB name `EzSBC_ESP32_2`), 40 MHz crystal, 18650 cell on VIN, hand-added divider on GPIO35 (4.20 V ≈ 2735 counts) | SHT4x: VIN 14, GND 15, **SDA 4, SCL 13** | `kjeller` @ `f1bcac8`+ (sends to AMS basement) | Basement | 2026-12-27 |
 | *solar* | `c4:dd:57:8c:ec:e0` | ezSBC board with a solar supply (2025 notes); sent a nonsense `b` in 2022 | DHT22? | unknown, old | unknown | not since the archive began (2026-11-08) |
 
 Kjeller history: until 2026-12-27 it ran pre-2025 DHT22 firmware (`"b"`,
@@ -29,7 +29,7 @@ channel; both must match the gateway's boot log).
 | Name | MAC (ESP-NOW peer) | Channel | Status |
 |---|---|---|---|
 | **AMS garage** (`ams_garage`) | `30:AE:A4:1A:68:C0` | 1 | **Default** (2026-12-27). AmsToMqtt reading the garage power meter. Probably the same board as the old "Feather ESP Now GW", whose entry used `…68:C1` (an ESP32's AP-interface MAC is its station MAC + 1) |
-| AMS basement | *unknown* | *unknown* | AmsToMqtt on the basement meter. Kjeller should send here once its MAC and channel are known; until then it sends to AMS garage |
+| **AMS basement** (`ams_basement`) | `A4:CF:12:17:C0:98` | **6** | AmsToMqtt reading the basement power meter. Kjeller sends here |
 | TempSensorGateway (`tempsensorgw`) | `40:4C:CA:49:8D:64` | 1 (was 11 until ~2026-11-20) | Previous target; publishes its own status as `tempgw/40:4C:CA:49:8D:64/...` |
 | AMS Display (`ams_display`) | `24:6F:28:60:37:29` (base MAC `24:6f:28:60:37:28`) | 10 | Old target. On `/dev/ttyUSB1` on the bench (CP2104 bridge) |
 | Feather ESP Now GW | `30:AE:A4:1A:68:C1` | 6 | Old; see AMS garage |
