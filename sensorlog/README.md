@@ -166,7 +166,10 @@ measured, and counts are always comparable to themselves. `--volts` scales to
 volts, and `--adjust` adds the fudge factor the 2022 analysis used (`0.21` for
 `ezsbc_feather001`).
 
-Scaling is **per device**, from `DEVICE_BATTERY_SCALE` in `sensorlog_parse.py`.
+Scaling is **per device and payload format**, from
+`DEVICE_BATTERY_CALIBRATION` in `sensorlog_parse.py` (volts per count plus an
+offset, keyed by the battery field: `"b"` for the old firmware, `"batt"` for
+the current one).
 Anything not listed there gets the classic EZSBC divider
 (`raw * 2 * 3.3 / 4095`: two equal resistors into a 12-bit ADC at 3.3 V full
 scale). HA publishes through the same table, so a voltage in HA and a voltage
@@ -195,6 +198,14 @@ against a maximum biases the whole scale low — which is why `--summary`'s
 
 Still an assumption, not a calibration. To do it properly, meter a device and put
 the real ratio in the table.
+
+**The current firmware reads that board differently.** Since 2026-12-27
+`c8:2b:96:b5:90:e0` (Kjeller) runs firmware built on Arduino core 3.x, sending
+`"batt"`, and reads about 13 % fewer counts for the same voltage: 2380 on a
+cell just off the charger (~4.2 V on a meter), ~2725 on USB power (VIN
+~4.75 V). The owner's 2022 formula from `sensor_data/data.py`, classic divider
+**+ 0.36 V**, fits both, so `"batt"` frames from that board use it. Old `"b"`
+frames keep the 4.20/2735 anchor.
 
 Two kinds of reading are dropped, because both are *reported* rather than
 measured:

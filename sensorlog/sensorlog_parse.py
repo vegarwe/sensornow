@@ -70,8 +70,20 @@ CLASSIC_DIVIDER = 2 * 3.3 / 4095
 # a reading taken while charging sits above any resting cell voltage, so using a
 # maximum as the full-charge point biases the whole scale low. That is also why
 # --summary's batt_max is the wrong number to calibrate from.
-DEVICE_BATTERY_SCALE = {
-    "c8:2b:96:b5:90:e0": 4.20 / 2735,
+#
+# The firmware rewrite changed that. From 2026-12-27 the same board, same
+# divider, runs Arduino core 3.x firmware that sends "batt" instead of "b", and
+# reads about 13% fewer counts for the same voltage: 2380 on a cell just off
+# the charger (~4.2V), ~2725 on USB power (VIN ~4.75V behind the input diode).
+# The owner's 2022 formula (sensor_data/data.py), classic divider + 0.36V,
+# fits both. So the scale depends on the payload format as well as the device.
+#
+# mac -> {payload key of the battery field: (volts per count, offset volts)}
+DEVICE_BATTERY_CALIBRATION = {
+    "c8:2b:96:b5:90:e0": {
+        "b": (4.20 / 2735, 0.0),
+        "batt": (CLASSIC_DIVIDER, 0.36),
+    },
 }
 
 # The ADC is 12-bit, so a count outside this is not a measurement.
@@ -109,6 +121,9 @@ class Frame:
     mac: str | None
     battery_raw: int | None
     interval_s: int
+    # Which payload key the battery came from ("b", "batt", "battery_voltage"):
+    # firmware generations differ in ADC scale, see DEVICE_BATTERY_CALIBRATION.
+    battery_key: str | None = None
     samples: list[Sample] = field(default_factory=list)
     raw: str = ""
 
@@ -205,7 +220,8 @@ def parse_payload(t, topic, payload_text):
     mac = match.group(1) if match else data.get("m")
     mac = mac.lower() if isinstance(mac, str) else None
 
-    battery = data.get("b", data.get("batt", data.get("battery_voltage")))
+    battery_key = next((k for k in ("b", "batt", "battery_voltage") if k in data), None)
+    battery = data.get(battery_key) if battery_key else None
     battery_raw = int(battery) if battery is not None else None
 
     interval_s = int(data.get("s", data.get("sleep_s", DEFAULT_INTERVAL_S)))
@@ -235,6 +251,7 @@ def parse_payload(t, topic, payload_text):
         topic=topic,
         mac=mac,
         battery_raw=battery_raw,
+        battery_key=battery_key,
         interval_s=interval_s,
         samples=samples,
         raw=payload_text,
@@ -318,14 +335,18 @@ def usable_battery_raw(value):
     return value
 
 
-def battery_scale(mac):
-    """Counts -> volts for one device. The classic divider unless corrected."""
-    return DEVICE_BATTERY_SCALE.get((mac or "").lower(), CLASSIC_DIVIDER)
+def battery_calibration(mac, battery_key=None):
+    """(volts per count, offset volts) for one device and payload format.
+
+    The classic divider with no offset unless the device is corrected."""
+    per_format = DEVICE_BATTERY_CALIBRATION.get((mac or "").lower(), {})
+    return per_format.get(battery_key, (CLASSIC_DIVIDER, 0.0))
 
 
-def battery_volts(mac, battery_raw):
+def battery_volts(mac, battery_raw, battery_key=None):
     """Battery volts for one device, or None if there is no measurement."""
     raw = usable_battery_raw(battery_raw)
     if raw is None:
         return None
-    return round(raw * battery_scale(mac), 3)
+    scale, offset = battery_calibration(mac, battery_key)
+    return round(offset + raw * scale, 3)

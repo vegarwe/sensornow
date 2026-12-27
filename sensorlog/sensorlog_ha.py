@@ -135,7 +135,7 @@ class HomeAssistant:
         values = {
             "temperature": usable_temperature(latest.temperature),
             "humidity": usable_humidity(latest.humidity),
-            "voltage": battery_volts(frame.mac, frame.battery_raw),
+            "voltage": battery_volts(frame.mac, frame.battery_raw, frame.battery_key),
         }
         values = {key: value for key, value in values.items() if value is not None}
         if not values:

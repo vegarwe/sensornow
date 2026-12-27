@@ -20,7 +20,7 @@ from collections import defaultdict
 
 from sensorlog_parse import (
     CLASSIC_DIVIDER,
-    battery_scale,
+    battery_calibration,
     read_files,
     to_volts,
     usable_battery_raw,
@@ -81,7 +81,8 @@ def emit_battery(frames, as_volts, adjustment):
             if as_volts:
                 # Per-device scale, so this agrees with what sensorlog_ha
                 # publishes rather than quietly using a different one.
-                row.append(round(to_volts(value, adjustment, battery_scale(mac)), 4))
+                scale, offset = battery_calibration(mac, frame.battery_key)
+                row.append(round(to_volts(value, adjustment + offset, scale), 4))
             writer.writerow(row)
 
 
@@ -136,12 +137,17 @@ def plot(frames, as_volts, adjustment, out=None, title=None):
     temp_axis.tick_params(axis="y", labelcolor="tab:red")
 
     for mac, group in sorted(frames.items(), key=lambda kv: str(kv[0])):
-        points = [(f.t, usable_battery(f)) for f in group]
+        points = [(f.t, usable_battery(f), f.battery_key) for f in group]
         points = [p for p in points if p[1] is not None]
         if not points:
             continue
         times = [p[0] for p in points]
-        values = [to_volts(p[1], adjustment, battery_scale(mac)) if as_volts else p[1] for p in points]
+        values = []
+        for _, value, key in points:
+            if as_volts:
+                scale, offset = battery_calibration(mac, key)
+                value = to_volts(value, adjustment + offset, scale)
+            values.append(value)
         axis.plot(times, values, "-", label=mac, linewidth=1.2, zorder=3)
 
     axis.set_ylabel("battery " + ("(V)" if as_volts else "(ADC counts)"))
@@ -174,7 +180,7 @@ def main():
     parser.add_argument(
         "--volts",
         action="store_true",
-        help=f"scale to volts ({CLASSIC_DIVIDER:.6f} V/count unless the device is in DEVICE_BATTERY_SCALE)",
+        help=f"scale to volts ({CLASSIC_DIVIDER:.6f} V/count unless the device is in DEVICE_BATTERY_CALIBRATION)",
     )
     parser.add_argument("--adjust", type=float, default=0.0, help="volt offset added after scaling")
     args = parser.parse_args()
