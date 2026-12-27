@@ -11,7 +11,8 @@ to MQTT as `now/<sensor MAC>`. The archive and Home Assistant side live in
 
 | Receiver | MAC | Channel |
 |---|---|---|
-| **TempSensorGateway** (nanoESP32-C6) — current | `40:4C:CA:49:8D:64` | **1** |
+| **Garage bridge** — current | `30:AE:A4:1A:68:C0` | **1** |
+| TempSensorGateway (nanoESP32-C6) | `40:4C:CA:49:8D:64` | 1 |
 | AmsDisplay, Feather gateway, Walter modem | commented out | — |
 
 The channel must match the gateway's; its boot log prints the pair it expects.
