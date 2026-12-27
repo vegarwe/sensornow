@@ -68,7 +68,7 @@ EXPIRE_FACTOR = 1.5
 DEVICE_NAMES = {
     "c4:dd:57:8c:e8:20": "Ambulerende",  # the movable one; PPK2 bench board
     "c4:dd:57:8c:fd:a4": "18650",        # runs off an 18650 cell
-    # "c8:2b:96:b5:90:e0": "Loft",
+    "c8:2b:96:b5:90:e0": "Kjeller",      # basement; ESP32-01 with a divider
 }
 
 # One entry per thing we can publish. The key is both the field in the state
