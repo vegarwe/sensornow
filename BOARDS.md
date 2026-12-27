@@ -1,0 +1,42 @@
+# Boards
+
+Every ESP32 in the system, sensors and gateways, by MAC. Keep this current
+whenever a board is flashed, renamed, rewired or moved. Sensor names must
+match `DEVICE_NAMES` in [`sensorlog/sensorlog_ha.py`](sensorlog/sensorlog_ha.py),
+which is what Home Assistant shows.
+
+## Sensors
+
+They publish as `now/<MAC>` (via a gateway). "Last seen" is from the archive
+on murverket, `/var/lib/sensorlog/now.log`.
+
+| Name | MAC | Hardware | Sensor wiring | Env / firmware | Where | Last seen |
+|---|---|---|---|---|---|---|
+| **Ambulerende** ("movable") | `c4:dd:57:8c:e8:20` | ezSBC ESP32 Feather, no divider (`batt:0`). Called "tiny battery" in 2025 notes | DHT22: VCC 14, GND 15, data 32 | `feather_ezsbc_ulp` @ `45d7ff7` | PPK2 bench board; captures 041–046 | 2026-12-27 |
+| **18650** | `c4:dd:57:8c:fd:a4` | ezSBC ESP32 Feather, no divider, 18650 cell | SHT4x: VIN 14, GND 15, SDA 32, SCL 33 | `feather_ezsbc_sht41_ulp` @ `d1fb74c` | Outdoors (2026-12-27). "Window sill" in 2022; capture 050 | 2026-12-27 |
+| **Kjeller** ("basement") | `c8:2b:96:b5:90:e0` | ezSBC ESP32 Breakout (ESP32_Dev, a.k.a. ESP32-01, USB name `EzSBC_ESP32_2`), 40 MHz crystal, 18650 cell on VIN, hand-added divider on GPIO35 (4.20 V ≈ 2735 counts) | SHT4x: VIN 14, GND 15, **SDA 4, SCL 13** | `ezsbc_sht41_ulp` @ `a472644` | Basement | 2026-12-27 |
+| *solar* | `c4:dd:57:8c:ec:e0` | ezSBC board with a solar supply (2025 notes); sent a nonsense `b` in 2022 | DHT22? | unknown, old | unknown | not since the archive began (2026-11-08) |
+
+Kjeller history: until 2026-12-27 it ran pre-2025 DHT22 firmware (`"b"`,
+`"s":300`, `"d"` payload) with a dead humidity element (1.00, then 99.90),
+and went silent on 2026-11-20 when the gateway moved to channel 1.
+
+## Gateways and other ESP-NOW receivers
+
+Sensors send to exactly one, hard-coded in `src/main.cpp` (`broadcastAddress`
+and `broadcastChannel`; both must match the gateway's boot log).
+
+| Name | MAC (ESP-NOW peer) | Channel | Status |
+|---|---|---|---|
+| **Garage bridge** | `30:AE:A4:1A:68:C0` | 1 | **Current target** (2026-12-27). Probably the same board as the old "Feather ESP Now GW", whose entry used `…68:C1` (an ESP32's AP-interface MAC is its station MAC + 1) |
+| TempSensorGateway (nanoESP32-C6) | `40:4C:CA:49:8D:64` | 1 (was 11 until ~2026-11-20) | Previous target; publishes its own status as `tempgw/40:4C:CA:49:8D:64/...` |
+| AMS Display | `24:6F:28:60:37:29` (base MAC `24:6f:28:60:37:28`) | 10 | Old target. On `/dev/ttyUSB1` on the bench (CP2104 bridge) |
+| Feather ESP Now GW | `30:AE:A4:1A:68:C1` | 6 | Old; see Garage bridge |
+| Walter modem | `4A:27:E2:8A:BE:8C` | 1 | Old target |
+
+## SHT4x breakouts
+
+Generic purple "SHT4X" modules (662K LDO, 10k pull-up array, level shifter,
+no LED), address 0x44. The two read so far both report serial number
+`150dcf56`, which a genuine Sensirion part would not; treat them as clones of
+unknown accuracy.

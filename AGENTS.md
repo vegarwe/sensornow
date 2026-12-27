@@ -14,6 +14,7 @@ those first; this file is how to work on it without tripping.
 | `git_rev.py` | PlatformIO pre-script, puts `git describe` in the boot banner |
 | `platformio.ini` | Envs; `feather_ezsbc_ulp` is the one on the bench |
 | `sensorlog/` | Python service on murverket; has its own README |
+| `BOARDS.md` | Every board and gateway: MAC, name, wiring, firmware |
 | `power_analysis/` | PPK2 captures, **untracked** (hundreds of MB) |
 | `sensor_data/` | Old logs and notes, **untracked** |
 
@@ -82,8 +83,10 @@ or light sleep, above that the CPU, > 100 mA the radio.
   `sensorlog:`, `docs:`. Bodies say why, with the measurement behind it.
 - Leave the user's unrelated working-tree edits (`.gitignore`, `.travis.yml`
   at the time of writing) out of commits.
-- Deploying sensorlog is `git push murverket main` + `install.sh`; see
-  sensorlog/README.md. Do not push there unasked.
+- **Push as you go**: after each commit on `main`, `git push origin main`.
+  When `sensorlog/` changed, also deploy it: `git push murverket main` +
+  `ssh root@murverket.hfgt47 /opt/sensor_now/sensorlog/deploy/install.sh`
+  (see sensorlog/README.md).
 
 ## Open threads (2026-11-26)
 
@@ -103,10 +106,6 @@ or light sleep, above that the CPU, > 100 mA the radio.
 
 ## Boards
 
-Names match `DEVICE_NAMES` in `sensorlog/sensorlog_ha.py`.
-
-| Name | MAC | Firmware (2026-11-26) | Notes |
-|---|---|---|---|
-| **Ambulerende** ("movable") | `c4:dd:57:8c:e8:20` | `feather_ezsbc_ulp` @ `45d7ff7` | ezSBC Feather + DHT22, data on GPIO32, `batt:0` (no divider). The PPK2 bench board: captures 041–046 are this one |
-| **18650** | `c4:dd:57:8c:fd:a4` | `feather_ezsbc_sht41_ulp` @ `d1fb74c` (2026-12-27) | ezSBC Feather + SHT4x breakout (VIN 14, GND 15, SDA 32, SCL 33), on an 18650 cell, outdoors. The 2022 "window sill" sensor. Capture 050 is this one |
-| **Kjeller** ("basement") | `c8:2b:96:b5:90:e0` | `ezsbc_sht41_ulp` @ `c8ff5f0`+SDA/SCL fix (2026-12-27) | ezSBC **ESP32-01** (ESP32_Dev board, not the Feather) + SHT4x: VIN 14, GND 15, **SDA 4, SCL 13**. Self-added divider on GPIO35, battery divider on GPIO35 (scale 4.20 V / 2735 counts), 18650 cell. Ran pre-2025 DHT22 firmware (`"b"`/`"s":300`) with a dead humidity element; silent since 2026-11-20 because it sent on the gateway's old channel |
+Every sensor and gateway, with MACs, names, wiring and firmware, is in
+[BOARDS.md](BOARDS.md). Update it whenever a board is flashed, renamed or
+rewired, and keep `DEVICE_NAMES` in `sensorlog/sensorlog_ha.py` in step.
