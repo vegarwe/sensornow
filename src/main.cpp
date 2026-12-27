@@ -35,8 +35,14 @@
     // and 10k pull-ups hang off VIN, so it is only powered while measuring.
     #define POWPIN  GPIO_NUM_14
     #define GNDPIN  GPIO_NUM_15
-    #define SDAPIN  GPIO_NUM_32
-    #define SCLPIN  GPIO_NUM_33
+    #ifndef SHT_SDA
+    #define SHT_SDA 32
+    #endif
+    #ifndef SHT_SCL
+    #define SHT_SCL 33
+    #endif
+    #define SDAPIN  SHT_SDA
+    #define SCLPIN  SHT_SCL
     #define SHT_ADDR 0x44
 #elif defined(ULP_DHT22) || defined(ULP_SHT41)
     // Read by the ULP; see ulp_sensor.h for sensors and pins

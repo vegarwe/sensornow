@@ -29,11 +29,22 @@
 
 #define POW_PIN     GPIO_NUM_14
 #define GND_PIN     GPIO_NUM_15
-#define SDA_PIN     GPIO_NUM_32
-#define SCL_PIN     GPIO_NUM_33
+// I2C pins: any RTC GPIOs, set per env with -DSHT_SDA=n -DSHT_SCL=n.
+#ifndef SHT_SDA
+#define SHT_SDA     32
+#endif
+#ifndef SHT_SCL
+#define SHT_SCL     33
+#endif
+#define GPIO_(n)    GPIO_NUM_ ## n
+#define RTCCH_(n)   RTCIO_GPIO ## n ## _CHANNEL
+#define GPIO(n)     GPIO_(n)
+#define RTCCH(n)    RTCCH_(n)
+#define SDA_PIN     GPIO(SHT_SDA)
+#define SCL_PIN     GPIO(SHT_SCL)
 #define POW_CH      RTCIO_GPIO14_CHANNEL
-#define SDA_CH      RTCIO_GPIO32_CHANNEL
-#define SCL_CH      RTCIO_GPIO33_CHANNEL
+#define SDA_CH      RTCCH(SHT_SDA)
+#define SCL_CH      RTCCH(SHT_SCL)
 
 #define SHT_ADDR    0x44
 #define SHT_MEASURE 0xFD    // T + RH, high repeatability, 8.3 ms max
