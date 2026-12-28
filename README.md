@@ -7,16 +7,15 @@ to MQTT as `now/<sensor MAC>`. The archive and Home Assistant side live in
 
 ## Where it sends
 
-Each board sends to one gateway, picked in its env in `platformio.ini`
-(`${gateways.…}`; `default` unless the board overrides it). All receivers,
-with MACs and channels, are listed once in the `[gateways]` section and in
-[BOARDS.md](BOARDS.md). The current default is **AMS garage**
-(`30:AE:A4:1A:68:C0`, channel 1), the AmsToMqtt reader on the garage power
-meter.
+Every board knows every gateway: they are listed once, with MACs and
+channels, in [`src/gateways.h`](src/gateways.h) and [BOARDS.md](BOARDS.md).
+A send starts at the gateway that took the last frame (the first in the list
+after a power-up or reset) and, if it does not ACK, tries the next one on its
+channel, once round the list. The frame names the gateway it went to
+(`"gw":"ams_garage"`); serial prints each attempt. Only if none answers are
+the readings dropped.
 
-The channel must match the gateway's; its boot log prints the pair it expects.
-A wrong channel shows as `Delivery Fail` on serial. Undelivered frames are
-dropped, not retried. Sensor frames are republished on MQTT as `now/<MAC>`;
+The channel must match the gateway's; its boot log prints the pair it expects. Sensor frames are republished on MQTT as `now/<MAC>`;
 `tempgw/…` topics are the TempSensorGateway's *own* status.
 
 ## Builds
@@ -41,7 +40,6 @@ An env combines a hardware type (`[hw_feather]`, `[hw_breakout]`), a sensor
 | `BATT_PROTECTION` | off | Raw count below which the board sleeps for good |
 | `SLEEP_TIME_S` | 60 | Seconds between samples |
 | `BOARD_NAME`, `BOARD_MAC` | — | Shown in the boot banner; a MAC mismatch prints `WARNING: built for …` |
-| `GATEWAY_MAC`, `GATEWAY_CHANNEL` | from `[gateways]` | Where frames go |
 
 Defaults live in `src/board_config.h`. The DHT22's ULP build needs its data on
 GPIO32. Adding a board: copy a board env, then add it to BOARDS.md and

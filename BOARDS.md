@@ -23,13 +23,15 @@ and went silent on 2026-11-20 when the gateway moved to channel 1.
 
 ## Gateways and other ESP-NOW receivers
 
-Each board env picks one from `[gateways]` in `platformio.ini` (peer MAC and
-channel; both must match the gateway's boot log).
+Every board tries all of the named ones, in this order, starting at the one
+that took its last frame; the list is `src/gateways.h` (peer MAC and channel;
+both must match the gateway's boot log). Frames carry `"gw"`, the name of the
+gateway they were sent to.
 
 | Name | MAC (ESP-NOW peer) | Channel | Status |
 |---|---|---|---|
-| **AMS garage** (`ams_garage`) | `30:AE:A4:1A:68:C0` | 1 | **Default** (2026-12-27). AmsToMqtt reading the garage power meter. Probably the same board as the old "Feather ESP Now GW", whose entry used `…68:C1` (an ESP32's AP-interface MAC is its station MAC + 1) |
-| **AMS basement** (`ams_basement`) | `A4:CF:12:17:C0:98` | **6** | AmsToMqtt reading the basement power meter. Kjeller sends here |
+| **AMS garage** (`ams_garage`) | `30:AE:A4:1A:68:C0` | 1 | First in the list. AmsToMqtt reading the garage power meter. Probably the same board as the old "Feather ESP Now GW", whose entry used `…68:C1` (an ESP32's AP-interface MAC is its station MAC + 1) |
+| **AMS basement** (`ams_basement`) | `A4:CF:12:17:C0:98` | **6** | AmsToMqtt reading the basement power meter. In range of Kjeller |
 | TempSensorGateway (`tempsensorgw`) | `40:4C:CA:49:8D:64` | 1 (was 11 until ~2026-11-20) | Previous target; publishes its own status as `tempgw/40:4C:CA:49:8D:64/...` |
 | AMS Display (`ams_display`) | `24:6F:28:60:37:29` (base MAC `24:6f:28:60:37:28`) | 10 | Old target. On `/dev/ttyUSB1` on the bench (CP2104 bridge) |
 | Feather ESP Now GW | `30:AE:A4:1A:68:C1` | 6 | Old; see AMS garage |

@@ -33,14 +33,7 @@
 #define BATT_PIN        35
 #endif
 
-// Where frames go: -DGATEWAY_MAC=0x30,0xAE,... -DGATEWAY_CHANNEL=1. The
-// gateways are listed once, in the [gateways] section of platformio.ini.
-#ifndef GATEWAY_MAC
-#error "GATEWAY_MAC not set; pick one from [gateways] in platformio.ini"
-#endif
-#ifndef GATEWAY_CHANNEL
-#error "GATEWAY_CHANNEL not set; pick one from [gateways] in platformio.ini"
-#endif
+// Where frames go: every gateway is listed in gateways.h.
 
 // The board this build is for. BOARD_MAC is checked against the chip at boot.
 #ifndef BOARD_NAME

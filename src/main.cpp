@@ -10,6 +10,7 @@
 #include <WiFi.h>
 #include <esp_mac.h>
 #include "board_config.h"
+#include "gateways.h"
 
 #ifndef GIT_REV
     #define GIT_REV "unknown"   // set by git_rev.py
@@ -65,8 +66,8 @@ typedef struct {
 
 
 static HardwareSerial*          debugger            = NULL;
-static uint8_t                  broadcastAddress[]  = {GATEWAY_MAC};      // see [gateways] in platformio.ini
-static uint8_t                  broadcastChannel    = GATEWAY_CHANNEL;  // gateway's boot log prints the pair it expects
+static RTC_DATA_ATTR uint8_t    gw_last             = 0;    // index in GATEWAYS of the last one that ACKed
+static volatile int8_t          send_status         = -1;   // -1 pending, 0 ACKed, 1 failed
 static RTC_DATA_ATTR bool       very_first_reading  = true;
 static RTC_DATA_ATTR uint8_t    reading_count       = 0;
 static RTC_DATA_ATTR reading    readings[10]        = {0};
@@ -149,9 +150,8 @@ void OnDataSent(const esp_now_send_info_t *tx_info, esp_now_send_status_t status
 void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status)
 #endif
 {
-    send_count++;
-
-    goto_sleep(status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail");
+    // Runs in the WiFi task: only report, the retry loop is in setup().
+    send_status = status == ESP_NOW_SEND_SUCCESS ? 0 : 1;
 }
 
 
@@ -471,55 +471,88 @@ void setup()
 #endif
     very_first_reading = false;
 
-    // Connect to gateway, send data
-    WiFi.mode(WIFI_STA);
-    WiFi.disconnect();
-    ESP_ERROR_CHECK(esp_wifi_set_channel(broadcastChannel, WIFI_SECOND_CHAN_NONE));
-    esp_now_init();
-    esp_now_register_send_cb(OnDataSent);
-
-    esp_now_peer_info_t peerInfo = {0};
-    memcpy(peerInfo.peer_addr, broadcastAddress, sizeof(broadcastAddress));
-    peerInfo.channel = broadcastChannel;
-    peerInfo.encrypt = false;
-
-    if (esp_now_add_peer(&peerInfo) != ESP_OK){
-        goto_sleep("Failed to add peer");
-    }
-
-    static char payload[ESP_NOW_MAX_DATA_LEN]; // Max payload for ESP NOW
+    // Build the frame body once; each attempt prefixes the gateway's name.
+    static char body[ESP_NOW_MAX_DATA_LEN];
     int idx = 0;
-    idx += sprintf(&payload[idx], "{\"batt\":%lu,\"sleep_s\":%lu,", battery_value_sum / battery_samples, SLEEP_TIME_S);
+    idx += snprintf(&body[idx], sizeof(body) - idx, "\"batt\":%lu,\"sleep_s\":%lu,", battery_value_sum / battery_samples, SLEEP_TIME_S);
 #if defined(ULP_SENSOR)
-    idx += sprintf(&payload[idx], "\"ulp_err\":%u,", ulp_errors);
+    idx += snprintf(&body[idx], sizeof(body) - idx, "\"ulp_err\":%u,", ulp_errors);
 #endif
-    idx += sprintf(&payload[idx], "\"temp_humidity\":[");
+    idx += snprintf(&body[idx], sizeof(body) - idx, "\"temp_humidity\":[");
     for (uint8_t i = 0; i < reading_count; i++)
     {
-        idx += sprintf(&payload[idx], "[%.2f,%.2f],",
+        idx += snprintf(&body[idx], sizeof(body) - idx, "[%.2f,%.2f],",
                 readings[i].temperature,
                 //readings[i].pressure,
                 readings[i].humidity);
     }
     idx--; // Ignore superfluous comma
-    idx += sprintf(&payload[idx], "]}");
+    snprintf(&body[idx], sizeof(body) - idx, "]}");
 
-    if (debugger)
+    WiFi.mode(WIFI_STA);
+    WiFi.disconnect();
+    esp_now_init();
+    esp_now_register_send_cb(OnDataSent);
+
+    // Start at the gateway that took the last frame, walk the list once.
+    if (gw_last >= GATEWAY_COUNT) gw_last = 0;
+    for (uint8_t attempt = 0; attempt < GATEWAY_COUNT; attempt++)
     {
-        debugger->printf("payload size: %d: ", strnlen(payload, sizeof(payload)));
-        debugger->print(payload);
-        debugger->println();
+        uint8_t gi = (gw_last + attempt) % GATEWAY_COUNT;
+        const gateway& gw = GATEWAYS[gi];
+
+        ESP_ERROR_CHECK(esp_wifi_set_channel(gw.channel, WIFI_SECOND_CHAN_NONE));
+        esp_now_peer_info_t peerInfo = {0};
+        memcpy(peerInfo.peer_addr, gw.mac, sizeof(gw.mac));
+        peerInfo.channel = gw.channel;
+        peerInfo.encrypt = false;
+        if (esp_now_add_peer(&peerInfo) != ESP_OK)
+        {
+            if (debugger) debugger->printf("%s: failed to add peer\n", gw.name);
+            continue;
+        }
+
+        static char payload[ESP_NOW_MAX_DATA_LEN + 1];
+        int len = snprintf(payload, sizeof(payload), "{\"gw\":\"%s\",%s", gw.name, body);
+        if (len > ESP_NOW_MAX_DATA_LEN) len = ESP_NOW_MAX_DATA_LEN;  // truncated: sensorlog stores it as unparseable
+        if (debugger)
+        {
+            debugger->printf("payload size: %d: ", len);
+            debugger->print(payload);
+            debugger->println();
+        }
+
+        send_status = -1;
+        uint32_t t0 = millis();
+        esp_err_t result = esp_now_send(gw.mac, (uint8_t*)payload, len);
+        if (result == ESP_OK)
+        {
+            while (send_status < 0 && millis() - t0 < 500) delay(1);
+        }
+        esp_now_del_peer(gw.mac);
+
+        if (debugger)
+        {
+            debugger->printf("%s (ch %u): %s after %lu ms\n", gw.name, gw.channel,
+                             result != ESP_OK ? "send error" : send_status == 0 ? "ACK" :
+                             send_status < 0 ? "no callback" : "no ACK", millis() - t0);
+        }
+        if (result == ESP_OK && send_status == 0)
+        {
+            gw_last = gi;
+            send_count++;
+            reading_count = 0;
+            battery_value_sum = 0;
+            battery_samples = 0;
+            goto_sleep("Delivery Success");
+        }
     }
 
-    esp_err_t result = esp_now_send(broadcastAddress, (uint8_t*)payload, strnlen(payload, sizeof(payload)));
-    if (result != ESP_OK && debugger)
-    {
-        debugger->println("Error sending the data");
-    }
-
+    // Nobody answered; the readings are dropped, as before.
     reading_count = 0;
     battery_value_sum = 0;
     battery_samples = 0;
+    goto_sleep("Delivery Fail on all gateways");
 }
 
 void loop()

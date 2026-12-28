@@ -12,8 +12,9 @@ those first; this file is how to work on it without tripping.
 | `src/main.cpp` | Firmware: wake, read/drain, send over ESP-NOW, deep sleep |
 | `src/ulp_dht22.{cpp,h}` | ULP program (macro assembler) that reads the DHT22 |
 | `git_rev.py` | PlatformIO pre-script, puts `git describe` in the boot banner |
-| `platformio.ini` | One env per board (see BOARDS.md), gateways, bench envs |
-| `src/board_config.h` | Per-board pin/gateway settings and their defaults |
+| `platformio.ini` | One env per board (see BOARDS.md), bench envs |
+| `src/board_config.h` | Per-board pin settings and their defaults |
+| `src/gateways.h` | Every ESP-NOW gateway; sends fail over through the list |
 | `src/ulp_sht41.cpp` | ULP program that reads the SHT4x (bit-banged I²C) |
 | `sensorlog/` | Python service on murverket; has its own README |
 | `BOARDS.md` | Every board and gateway: MAC, name, wiring, firmware |
